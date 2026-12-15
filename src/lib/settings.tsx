@@ -1,37 +1,54 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  ReactNode,
-} from "react";
+import { createContext, useContext, useState, ReactNode } from "react";
 import { Unit } from "./units";
 
-interface Settings {
+// Device preferences (stored on this phone).
+export interface Prefs {
   unit: Unit;
+  /** Alert when rest reaches this many seconds (0 = off). */
+  restTarget: number;
+  /** Speech recognition language. */
+  voiceLang: string;
+  /** Keep the screen awake during a live session. */
+  keepAwake: boolean;
+}
+
+const DEFAULTS: Prefs = { unit: "kg", restTarget: 120, voiceLang: "en-GB", keepAwake: true };
+const KEY = "naturalreps-prefs-v1";
+const LEGACY_UNIT_KEY = "naturalreps-unit";
+
+function load(): Prefs {
+  if (typeof window === "undefined") return DEFAULTS;
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Prefs> | null;
+    const legacy = localStorage.getItem(LEGACY_UNIT_KEY);
+    return { ...DEFAULTS, ...(legacy === "kg" || legacy === "lb" ? { unit: legacy } : {}), ...saved };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+interface Settings extends Prefs {
   setUnit: (u: Unit) => void;
+  setPrefs: (p: Partial<Prefs>) => void;
 }
 
 const SettingsContext = createContext<Settings | null>(null);
-const KEY = "naturalreps-unit";
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const [unit, setUnitState] = useState<Unit>("kg");
+  const [prefs, setState] = useState<Prefs>(load);
 
-  useEffect(() => {
-    const saved = localStorage.getItem(KEY);
-    if (saved === "kg" || saved === "lb") setUnitState(saved);
-  }, []);
-
-  function setUnit(u: Unit) {
-    setUnitState(u);
-    localStorage.setItem(KEY, u);
+  function setPrefs(p: Partial<Prefs>) {
+    setState((cur) => {
+      const next = { ...cur, ...p };
+      localStorage.setItem(KEY, JSON.stringify(next));
+      return next;
+    });
   }
 
   return (
-    <SettingsContext.Provider value={{ unit, setUnit }}>
+    <SettingsContext.Provider value={{ ...prefs, setPrefs, setUnit: (unit) => setPrefs({ unit }) }}>
       {children}
     </SettingsContext.Provider>
   );

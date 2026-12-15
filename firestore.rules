@@ -5,9 +5,10 @@ rules_version = '2';
 //   users/{uid}/workouts/{workoutId}     private
 //   users/{uid}/nutrition/{YYYY-MM-DD}   private
 //   users/{uid}/meta/nutrition           private
-//   users/{uid}/shared/{workoutId}       owner + accepted friends (read)
+//   users/{uid}/shared/{workoutId}       owner + accepted friends (read); friends may only add/remove their own kudos
 //   profiles/{uid}, usernames/{name}     any signed-in user can look up one by id (no listing)
 //   friendships/{uidA_uidB}              the two members only
+// Private data needs sign-in only; anything social needs a verified email.
 // Publish: Firebase console → Firestore → Rules → paste this file → Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -15,14 +16,15 @@ service cloud.firestore {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
-    // Saving data needs a verified email (Google accounts are verified already).
-    function canWrite(uid) {
-      return isOwner(uid) && request.auth.token.email_verified == true;
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function socialOwner(uid) {
+      return isOwner(uid) && verified();
     }
     function optString(d, k, max) {
       return !(k in d) || (d[k] is string && d[k].size() <= max);
     }
-
     function pairId(a, b) {
       return a < b ? a + '_' + b : b + '_' + a;
     }
@@ -30,8 +32,19 @@ service cloud.firestore {
       let path = /databases/$(database)/documents/friendships/$(pairId(uid, request.auth.uid));
       return request.auth != null && exists(path) && get(path).data.status == 'accepted';
     }
-    function verified() {
-      return request.auth != null && request.auth.token.email_verified == true;
+    function validPhoto(d) {
+      return !('photo' in d) || d.photo == ''
+        || (d.photo is string && d.photo.size() <= 120000 && d.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+    }
+    // A friend toggling only their own uid in the kudos list.
+    function kudosToggle() {
+      let before = resource.data.get('kudos', []).toSet();
+      let after = request.resource.data.get('kudos', []).toSet();
+      let me = [request.auth.uid].toSet();
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kudos'])
+        && request.resource.data.kudos is list && request.resource.data.kudos.size() <= 1000
+        && ((after.difference(before) == me && before.difference(after).size() == 0)
+          || (before.difference(after) == me && after.difference(before).size() == 0));
     }
 
     // ---- social ----
@@ -47,17 +60,21 @@ service cloud.firestore {
 
     match /profiles/{uid} {
       allow get: if request.auth != null;
-      allow create: if canWrite(uid)
-        && request.resource.data.keys().hasOnly(['username', 'display_name', 'share', 'created_at'])
+      allow create: if socialOwner(uid)
+        && request.resource.data.keys().hasOnly(['username', 'display_name', 'share', 'created_at', 'photo'])
         && request.resource.data.username is string
         && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
         && request.resource.data.display_name is string && request.resource.data.display_name.size() <= 40
         && request.resource.data.share is bool
+        && validPhoto(request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
-      allow update: if canWrite(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['share', 'display_name'])
+      allow update: if socialOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['share', 'display_name', 'photo', 'username'])
         && request.resource.data.share is bool
-        && request.resource.data.display_name is string && request.resource.data.display_name.size() <= 40;
+        && request.resource.data.display_name is string && request.resource.data.display_name.size() <= 40
+        && validPhoto(request.resource.data)
+        && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       allow delete: if isOwner(uid);
     }
 
@@ -86,20 +103,28 @@ service cloud.firestore {
 
     match /users/{uid}/shared/{workoutId} {
       allow read: if isOwner(uid) || isFriend(uid);
-      allow create, update: if canWrite(uid)
+      allow create: if socialOwner(uid)
         && request.resource.data.keys().hasOnly(['id', 'created_at', 'exercises', 'duration_s', 'title', 'owner', 'username'])
         && request.resource.data.id == workoutId
         && request.resource.data.owner == uid
         && request.resource.data.created_at is string
         && request.resource.data.exercises is list && request.resource.data.exercises.size() <= 60
         && optString(request.resource.data, 'title', 60);
+      allow update: if (socialOwner(uid)
+          && request.resource.data.keys().hasOnly(['id', 'created_at', 'exercises', 'duration_s', 'title', 'owner', 'username', 'kudos'])
+          && request.resource.data.id == workoutId
+          && request.resource.data.owner == uid
+          && request.resource.data.exercises is list && request.resource.data.exercises.size() <= 60
+          && optString(request.resource.data, 'title', 60)
+          && request.resource.data.get('kudos', []) == resource.data.get('kudos', []))
+        || (verified() && isFriend(uid) && kudosToggle());
       allow delete: if isOwner(uid);
     }
 
     // ---- private data ----
     match /users/{uid}/workouts/{workoutId} {
       allow read, delete: if isOwner(uid);
-      allow create, update: if canWrite(uid)
+      allow create, update: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['id', 'created_at', 'raw_text', 'exercises', 'duration_s', 'title', 'notes'])
         && request.resource.data.id == workoutId
         && request.resource.data.created_at is string
@@ -112,7 +137,7 @@ service cloud.firestore {
 
     match /users/{uid}/nutrition/{day} {
       allow read, delete: if isOwner(uid);
-      allow create, update: if canWrite(uid)
+      allow create, update: if isOwner(uid)
         && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.keys().hasOnly(['date', 'entries'])
         && request.resource.data.entries is list && request.resource.data.entries.size() <= 300;
@@ -120,7 +145,7 @@ service cloud.firestore {
 
     match /users/{uid}/meta/{docId} {
       allow read, delete: if isOwner(uid);
-      allow create, update: if canWrite(uid) && docId == 'nutrition'
+      allow create, update: if isOwner(uid) && docId == 'nutrition'
         && request.resource.data.keys().hasOnly(['goals', 'usuals', 'extras'])
         && request.resource.data.goals is map
         && request.resource.data.usuals is list && request.resource.data.usuals.size() <= 30

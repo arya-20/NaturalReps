@@ -2,230 +2,158 @@
 
 import { useMemo, useState } from "react";
 import { WorkoutEntry } from "@/lib/types";
-import { useSettings } from "@/lib/settings";
-import { displayWeight } from "@/lib/units";
-import { personalBests } from "@/lib/stats";
-import ProgressCharts, { Segmented } from "@/components/ProgressCharts";
-import NutritionHistory from "@/components/NutritionHistory";
-import { CloseIcon, SettingsIcon } from "@/components/icons";
 import { useAuth } from "@/lib/auth";
+import { useSettings } from "@/lib/settings";
+import { useSocial } from "@/lib/useSocial";
+import { displayWeight } from "@/lib/units";
+import { personalBests, weekSummary } from "@/lib/stats";
+import ProgressCharts from "@/components/ProgressCharts";
+import NutritionHistory from "@/components/NutritionHistory";
+import WorkoutHistory, { WeekCard } from "@/components/WorkoutHistory";
+import SettingsScreen from "@/components/SettingsScreen";
+import EditProfileSheet from "@/components/EditProfileSheet";
+import FriendsSheet, { shareInvite } from "@/components/FriendsSheet";
+import VerifyBanner from "@/components/VerifyBanner";
+import Avatar from "@/components/Avatar";
+import { ChartIcon, DropIcon, HomeIcon, SettingsIcon } from "@/components/icons";
 
+type View = "progress" | "history" | "nutrition";
+const VIEWS: { id: View; label: string; Icon: typeof ChartIcon }[] = [
+  { id: "progress", label: "Progress", Icon: ChartIcon },
+  { id: "history", label: "Workouts", Icon: HomeIcon },
+  { id: "nutrition", label: "Nutrition", Icon: DropIcon },
+];
+
+/** Everything about the user: profile header, then progress / history / nutrition. */
 export default function ProfileScreen({
   history,
-  email,
-  onSignOut,
+  onChanged,
+  storage,
 }: {
   history: WorkoutEntry[];
-  email?: string | null;
-  onSignOut: () => void;
+  onChanged: () => void;
+  storage: { remove: (id: string) => Promise<void>; save: (w: WorkoutEntry) => Promise<void> };
 }) {
+  const { user } = useAuth();
   const { unit } = useSettings();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [view, setView] = useState<"Training" | "Nutrition">("Training");
+  const { profile, friends } = useSocial();
+  const [view, setView] = useState<View>("progress");
+  const [settings, setSettings] = useState(false);
+  const [sheet, setSheet] = useState<null | "edit" | "friends">(null);
+  const [toast, setToast] = useState("");
   const [showAllBests, setShowAllBests] = useState(false);
 
-  const totalSets = history.reduce(
-    (acc, w) => acc + w.exercises.reduce((a, e) => a + e.sets.length, 0),
-    0
-  );
-  const uniqueExercises = new Set(history.flatMap((w) => w.exercises.map((e) => e.exercise))).size;
+  const [now] = useState(() => new Date());
+  const streak = useMemo(() => weekSummary(history, now).weekStreak, [history, now]);
   const bests = useMemo(() => personalBests(history), [history]);
+  const displayName = profile?.display_name || user?.displayName || user?.email?.split("@")[0] || "You";
 
   return (
     <div>
-      <div className="mb-5 flex items-center justify-between">
-        <h1 className="display text-[34px]">Progress</h1>
-        <button
-          onClick={() => setSettingsOpen(true)}
-          aria-label="Settings"
-          className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface"
-        >
+      {/* top bar */}
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-[20px] font-semibold">{profile ? `@${profile.username}` : "Profile"}</h1>
+        <button onClick={() => setSettings(true)} aria-label="Settings" className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface">
           <SettingsIcon className="h-[18px] w-[18px]" />
         </button>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 rounded-2xl border border-line bg-surface p-1" role="tablist">
-        {(["Training", "Nutrition"] as const).map((v) => (
+      {/* header: avatar + stats */}
+      <div className="flex items-center gap-5">
+        <button onClick={() => setSheet("edit")} aria-label="Edit profile photo">
+          <Avatar name={displayName} photo={profile?.photo || user?.photoURL} size={84} />
+        </button>
+        <div className="grid flex-1 grid-cols-3 text-center">
+          {[
+            [history.length, "Workouts", () => setView("history")],
+            [friends.length, "Friends", () => setSheet("friends")],
+            [streak, "Wk streak", () => setView("progress")],
+          ].map(([n, l, fn]) => (
+            <button key={l as string} onClick={fn as () => void} className="py-1">
+              <b className="display block text-[22px] leading-tight">{n as number}</b>
+              <span className="text-[12px] text-muted">{l as string}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mt-3 text-[15px] font-semibold">{displayName}</p>
+      <p className="text-[13px] text-muted">{user?.email}</p>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button onClick={() => setSheet("edit")} className="h-10 rounded-xl bg-surface-2 text-sm font-semibold">
+          {profile ? "Edit profile" : "Set up profile"}
+        </button>
+        <button
+          onClick={async () => {
+            if (!profile) return setSheet("edit");
+            const m = await shareInvite(profile.username);
+            if (m) setToast(m);
+          }}
+          className="h-10 rounded-xl bg-surface-2 text-sm font-semibold"
+        >
+          Share profile
+        </button>
+      </div>
+      {toast && <p className="mt-2 text-center text-sm text-muted">{toast}</p>}
+
+      <div className="mt-4">
+        <VerifyBanner />
+      </div>
+
+      {/* content tabs */}
+      <div className="sticky top-0 z-10 -mx-5 mt-5 grid grid-cols-3 border-b border-line bg-bg px-5" role="tablist">
+        {VIEWS.map(({ id, label, Icon }) => (
           <button
-            key={v}
+            key={id}
             role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={`h-10 rounded-xl text-sm font-semibold transition-colors ${view === v ? "bg-text text-bg" : "text-muted"}`}
+            aria-selected={view === id}
+            onClick={() => setView(id)}
+            className={`flex items-center justify-center gap-1.5 border-b-2 py-3 text-[13px] font-semibold transition-colors ${
+              view === id ? "border-text text-text" : "border-transparent text-muted"
+            }`}
           >
-            {v}
+            <Icon className="h-4 w-4" /> {label}
           </button>
         ))}
       </div>
 
-      {view === "Training" ? (
-        <>
-          <p className="mb-3 text-[13px] text-muted">
-            {history.length} sessions · {totalSets} sets · {uniqueExercises} lifts
-          </p>
-          <ProgressCharts entries={history} />
-
-          {bests.length > 0 && (
-            <>
-              <div className="mb-3 mt-7 flex items-baseline justify-between">
-                <h2 className="text-[17px] font-semibold">Personal bests</h2>
-                <span className="text-[13px] text-muted">{unit}</span>
-              </div>
-              <ul className="card">
-                {(showAllBests ? bests : bests.slice(0, 4)).map((b, i) => (
-                  <li
-                    key={b.exercise}
-                    className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-line" : ""}`}
-                  >
-                    <span className="truncate text-[15px]">{b.exercise}</span>
-                    <span className="flex-none font-mono text-[15px]">
-                      {displayWeight(b.weightKg, unit)} × {b.reps}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {bests.length > 4 && (
-                <button onClick={() => setShowAllBests((x) => !x)} className="mt-2 w-full py-2 text-center text-[13px] font-semibold text-muted">
-                  {showAllBests ? "Show less" : `Show all ${bests.length}`}
-                </button>
-              )}
-            </>
-          )}
-        </>
-      ) : (
-        <NutritionHistory />
-      )}
-
-      {settingsOpen && (
-        <SettingsSheet email={email} onSignOut={onSignOut} onClose={() => setSettingsOpen(false)} />
-      )}
-    </div>
-  );
-}
-
-
-function SettingsSheet({
-  email,
-  onSignOut,
-  onClose,
-}: {
-  email?: string | null;
-  onSignOut: () => void;
-  onClose: () => void;
-}) {
-  const { unit, setUnit } = useSettings();
-  return (
-    <div className="fixed inset-0 z-50 mx-auto max-w-[430px]" role="dialog" aria-modal="true" aria-label="Settings">
-      <button aria-label="Close settings" onClick={onClose} className="absolute inset-0 bg-black/60" />
-      <div
-        className="absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-[28px] border-t border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-3"
-        style={{ animation: "sheet-in 220ms cubic-bezier(.2,.8,.2,1)" }}
-      >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Settings</h2>
-          <button onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full bg-surface-2">
-            <CloseIcon className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="card divide-y divide-line bg-surface-2">
-          <div className="flex items-center justify-between px-4 py-3.5">
-            <span className="text-[15px]">Units</span>
-            <Segmented options={["kg", "lb"] as const} value={unit} onChange={setUnit} />
+      <div className="pt-5">
+        {view === "progress" && (
+          <div className="space-y-5">
+            <WeekCard history={history} />
+            <ProgressCharts entries={history} />
+            {bests.length > 0 && (
+              <section>
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h2 className="text-[17px] font-semibold">Personal bests</h2>
+                  <span className="text-[13px] text-muted">{unit}</span>
+                </div>
+                <ul className="card">
+                  {(showAllBests ? bests : bests.slice(0, 4)).map((b, i) => (
+                    <li key={b.exercise} className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-line" : ""}`}>
+                      <span className="truncate text-[15px]">{b.exercise}</span>
+                      <span className="flex-none font-mono text-[15px]">
+                        {displayWeight(b.weightKg, unit)} × {b.reps}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {bests.length > 4 && (
+                  <button onClick={() => setShowAllBests((x) => !x)} className="mt-2 w-full py-2 text-center text-[13px] font-semibold text-muted">
+                    {showAllBests ? "Show less" : `Show all ${bests.length}`}
+                  </button>
+                )}
+              </section>
+            )}
           </div>
-          <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-            <span className="text-[15px]">Account</span>
-            <span className="truncate text-sm text-muted">{email ?? "Signed in"}</span>
-          </div>
-        </div>
-
-        <button
-          onClick={onSignOut}
-          className="mt-4 h-12 w-full rounded-2xl border border-line text-[15px] font-semibold"
-        >
-          Sign out
-        </button>
-        <DeleteAccount />
+        )}
+        {view === "history" && <WorkoutHistory history={history} onChanged={onChanged} storage={storage} />}
+        {view === "nutrition" && <NutritionHistory />}
       </div>
-    </div>
-  );
-}
 
-function DeleteAccount() {
-  const { user, deleteAccount } = useAuth();
-  const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const isPassword = !!user?.providerData.some((p) => p.providerId === "password");
-
-  if (!open)
-    return (
-      <button onClick={() => setOpen(true)} className="mt-2 h-11 w-full text-sm font-semibold text-fail">
-        Delete account
-      </button>
-    );
-
-  async function run() {
-    setBusy(true);
-    setError("");
-    try {
-      await deleteAccount(isPassword ? password : undefined);
-    } catch (e) {
-      const code = (e as { code?: string })?.code ?? "";
-      setError(
-        code === "auth/wrong-password" || code === "auth/invalid-credential"
-          ? "Wrong password."
-          : code === "auth/popup-closed-by-user"
-          ? "Sign-in cancelled."
-          : code === "auth/network-request-failed"
-          ? "You need to be online to delete your account."
-          : "Couldn't delete the account. Try again."
-      );
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="mt-4 rounded-2xl border border-fail/30 bg-fail/10 p-4">
-      <p className="text-[15px] font-semibold text-fail">Delete account permanently?</p>
-      <p className="mt-1 text-sm text-muted">
-        This deletes your account, every workout and all nutrition data, from the cloud and this device. It can&apos;t be undone.
-      </p>
-      {isPassword && (
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Your password"
-          aria-label="Password"
-          className="mt-3 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-[15px] outline-none focus:border-fail"
-        />
-      )}
-      <input
-        value={confirm}
-        onChange={(e) => setConfirm(e.target.value)}
-        placeholder="Type DELETE to confirm"
-        aria-label="Type DELETE to confirm"
-        autoCapitalize="characters"
-        className="mt-2 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-[15px] outline-none focus:border-fail"
-      />
-      {error && <p className="mt-2 text-sm text-fail">{error}</p>}
-      <div className="mt-3 flex gap-2">
-        <button onClick={() => setOpen(false)} disabled={busy} className="h-11 flex-1 rounded-xl border border-line text-sm font-semibold">
-          Cancel
-        </button>
-        <button
-          onClick={run}
-          disabled={busy || confirm.trim() !== "DELETE" || (isPassword && !password)}
-          className="h-11 flex-1 rounded-xl bg-fail text-sm font-semibold text-white disabled:opacity-40"
-        >
-          {busy ? "Deleting…" : "Delete forever"}
-        </button>
-      </div>
+      {settings && <SettingsScreen history={history} onClose={() => setSettings(false)} />}
+      {sheet === "edit" && <EditProfileSheet onClose={() => setSheet(null)} />}
+      {sheet === "friends" && <FriendsSheet onClose={() => setSheet(null)} />}
     </div>
   );
 }

@@ -53,8 +53,13 @@ Everything adds to the session — nothing is replaced. Session timer, rest time
 - Protein and water front and centre; carbs, fibre and calories optional.
 - One-tap quick-adds (+25 g, +500 ml) and your own saved buttons (e.g. "Protein shake"). No photos, no barcodes.
 
-**Friends**
-- Add friends by username or invite link; see each other's workouts in a feed. Sharing is a toggle and notes are never shared.
+**Social**
+- Home is your friends' feed: who trained this week, their sessions and headline lifts, and kudos 💪.
+- Add friends by username or invite link. Sharing is a toggle and notes are never shared.
+
+**Profile & settings**
+- Profile photo, username, stats, and your progress, workouts and nutrition history in one place.
+- Rest-timer alert, voice language, units, keep-screen-on, data export, account deletion, privacy policy and terms.
 
 **Insights**
 - This week at a glance: training days, weekly volume vs last week, week streak.

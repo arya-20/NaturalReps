@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChartIcon, DropIcon, HomeIcon, PlusIcon, UsersIcon } from "@/components/icons";
+import { DropIcon, HomeIcon, PlusIcon, UserIcon } from "@/components/icons";
 import { formatElapsed } from "@/lib/session";
 
-export type Tab = "home" | "post" | "nutrition" | "friends" | "profile";
+export type Tab = "home" | "post" | "nutrition" | "profile";
 
 const tabs: { id: Exclude<Tab, "post">; label: string; Icon: typeof HomeIcon }[] = [
   { id: "home", label: "Home", Icon: HomeIcon },
   { id: "nutrition", label: "Nutrition", Icon: DropIcon },
-  { id: "friends", label: "Friends", Icon: UsersIcon },
-  { id: "profile", label: "Progress", Icon: ChartIcon },
+  { id: "profile", label: "Profile", Icon: UserIcon },
 ];
 
 /** Floating dock: solid pill for tabs + a separate accent "log" button. */
@@ -62,7 +61,7 @@ export default function BottomNav({
                   onClick={() => onChange(id)}
                   aria-label={label}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex h-12 items-center gap-2 rounded-full px-3.5 text-sm font-semibold transition-all duration-200 ${
+                  className={`flex h-12 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-all duration-200 ${
                     isActive ? "bg-white/10 text-white" : "text-white/50 hover:text-white/80"
                   }`}
                 >

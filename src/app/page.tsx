@@ -4,38 +4,35 @@ import { useCallback, useEffect, useState } from "react";
 import { WorkoutEntry } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { useStorage } from "@/lib/useStorage";
-import BottomNav, { Tab } from "@/components/BottomNav";
-import HomeScreen from "@/components/HomeScreen";
-import SessionScreen from "@/components/SessionScreen";
 import { useActiveSession } from "@/lib/session";
 import { useSettings } from "@/lib/settings";
 import { loadUserVocab } from "@/lib/userVocab";
+import { SocialProvider } from "@/lib/useSocial";
+import BottomNav, { Tab } from "@/components/BottomNav";
+import HomeFeed from "@/components/HomeFeed";
+import SessionScreen from "@/components/SessionScreen";
 import ProfileScreen from "@/components/ProfileScreen";
 import NutritionScreen from "@/components/NutritionScreen";
-import FriendsScreen from "@/components/FriendsScreen";
 import AuthScreen from "@/components/AuthScreen";
-import VerifyEmailScreen from "@/components/VerifyEmailScreen";
 
-/** First name (from display name or email) and initials for the greeting/avatar. */
-function identity(displayName?: string | null, email?: string | null) {
+/** First name from display name or email, for the greeting. */
+function firstName(displayName?: string | null, email?: string | null) {
   const source = displayName?.trim() || email?.split("@")[0] || "";
-  const parts = source.split(/[\s._-]+/).filter(Boolean);
-  const first = parts[0] ? parts[0][0].toUpperCase() + parts[0].slice(1).toLowerCase() : undefined;
-  const initials = (parts.slice(0, 2).map((p) => p[0]).join("") || "•").toUpperCase();
-  return { first, initials };
+  const first = source.split(/[\s._-]+/).filter(Boolean)[0];
+  return first ? first[0].toUpperCase() + first.slice(1).toLowerCase() : undefined;
 }
 
 export default function Home() {
-  const { user, loading, signOut, needsVerification } = useAuth();
+  const { user, loading } = useAuth();
   const storage = useStorage();
   const { unit } = useSettings();
   loadUserVocab();
   const live = useActiveSession(unit);
-  // invite links: /?add=username opens Friends with the name filled in
+  // invite links: /?add=username opens the Friends sheet with the name filled in
   const [inviteFrom] = useState(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("add")
   );
-  const [tab, setTab] = useState<Tab>(() => (live.session ? "post" : inviteFrom ? "friends" : "home"));
+  const [tab, setTab] = useState<Tab>(() => (live.session && !inviteFrom ? "post" : "home"));
   useEffect(() => {
     if (inviteFrom) window.history.replaceState(null, "", "/");
   }, [inviteFrom]);
@@ -63,51 +60,39 @@ export default function Home() {
   }
 
   if (!user) return <AuthScreen />;
-  if (needsVerification) return <VerifyEmailScreen />;
-
-  const { first, initials } = identity(user.displayName, user.email);
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
-      <main className="flex-1 px-5 pb-48 pt-[calc(env(safe-area-inset-top)+1rem)]">
-        {tab === "home" && (
-          <HomeScreen
-            history={history}
-            onChanged={refresh}
-            storage={storage}
-            name={first}
-            initials={initials}
-          />
-        )}
-        {tab === "post" && live.session && (
-          <SessionScreen
-            api={live}
-            save={storage.save}
-            onMinimise={() => setTab("home")}
-            onFinished={() => {
-              refresh();
-              setTab("home");
+    <SocialProvider>
+      <div className="flex min-h-dvh flex-1 flex-col">
+        <main className="flex-1 px-5 pb-48 pt-[calc(env(safe-area-inset-top)+1rem)]">
+          {tab === "home" && <HomeFeed firstName={firstName(user.displayName, user.email)} initialAdd={inviteFrom} />}
+          {tab === "post" && live.session && (
+            <SessionScreen
+              api={live}
+              save={storage.save}
+              onMinimise={() => setTab("home")}
+              onFinished={() => {
+                refresh();
+                setTab("profile");
+              }}
+            />
+          )}
+          {tab === "nutrition" && <NutritionScreen />}
+          {tab === "profile" && <ProfileScreen history={history} onChanged={refresh} storage={storage} />}
+        </main>
+
+        {tab !== "post" && (
+          <BottomNav
+            active={tab}
+            liveSince={live.session?.started_at ?? null}
+            liveCurrent={live.session?.current ?? null}
+            onChange={(t) => {
+              if (t === "post" && !live.session) live.start(); // + starts the session + timer
+              setTab(t);
             }}
           />
         )}
-        {tab === "nutrition" && <NutritionScreen />}
-        {tab === "friends" && <FriendsScreen initialAdd={inviteFrom} />}
-        {tab === "profile" && (
-          <ProfileScreen history={history} email={user.email} onSignOut={() => signOut()} />
-        )}
-      </main>
-
-      {tab !== "post" && (
-        <BottomNav
-          active={tab}
-          liveSince={live.session?.started_at ?? null}
-          liveCurrent={live.session?.current ?? null}
-          onChange={(t) => {
-            if (t === "post" && !live.session) live.start(); // + starts the session + timer
-            setTab(t);
-          }}
-        />
-      )}
-    </div>
+      </div>
+    </SocialProvider>
   );
 }

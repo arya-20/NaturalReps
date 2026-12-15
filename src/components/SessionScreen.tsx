@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WorkoutEntry } from "@/lib/types";
 import { SessionApi, formatElapsed } from "@/lib/session";
 import { sessionTitle } from "@/lib/stats";
+import { useSettings } from "@/lib/settings";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { ExerciseCard } from "@/components/WorkoutView";
 import ExercisePicker from "@/components/ExercisePicker";
@@ -21,8 +22,9 @@ function useNow(ms = 1000) {
 }
 
 /** Keep the screen awake during a session (where supported). */
-function useWakeLock() {
+function useWakeLock(enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return;
     type Sentinel = { release: () => Promise<void> };
     const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<Sentinel> } };
     let lock: Sentinel | null = null;
@@ -34,7 +36,7 @@ function useWakeLock() {
       document.removeEventListener("visibilitychange", onVis);
       lock?.release().catch(() => {});
     };
-  }, []);
+  }, [enabled]);
 }
 
 export default function SessionScreen({
@@ -50,7 +52,8 @@ export default function SessionScreen({
 }) {
   const { session } = api;
   const now = useNow();
-  useWakeLock();
+  const { restTarget, voiceLang, keepAwake } = useSettings();
+  useWakeLock(keepAwake);
   const [text, setText] = useState("");
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "rename"; idx: number } | null>(null);
@@ -91,7 +94,18 @@ export default function SessionScreen({
   );
 
   const onVoice = useCallback((t: string) => submit(t), [submit]);
-  const voice = useVoiceInput(onVoice);
+  const voice = useVoiceInput(onVoice, voiceLang);
+
+  // rest alert: vibrate once when rest reaches the target
+  const restMs = session?.last_set_at ? now - new Date(session.last_set_at).getTime() : 0;
+  const restDone = restTarget > 0 && restMs >= restTarget * 1000;
+  const alerted = useRef<string | null>(null);
+  useEffect(() => {
+    if (restDone && session?.last_set_at && alerted.current !== session.last_set_at) {
+      alerted.current = session.last_set_at;
+      navigator.vibrate?.([200, 100, 200]);
+    }
+  }, [restDone, session?.last_set_at]);
 
   if (!session) return null;
 
@@ -142,7 +156,10 @@ export default function SessionScreen({
 
       {rest && (
         <div className="mb-4 flex justify-center">
-          <span className="chip font-mono tabular-nums">Rest {rest}</span>
+          <span className={`chip font-mono tabular-nums ${restDone ? "chip-accent" : ""}`}>
+            Rest {rest}
+            {restDone ? " · go" : restTarget ? ` / ${formatElapsed(restTarget * 1000)}` : ""}
+          </span>
         </div>
       )}
 

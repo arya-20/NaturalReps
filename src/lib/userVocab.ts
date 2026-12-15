@@ -56,3 +56,30 @@ export function addCustomExercise(name: string, muscle = "Other") {
   }
   return clean;
 }
+
+/** The user's custom exercises (for Settings). */
+export function listCustomExercises(): CatalogExercise[] {
+  return read().custom;
+}
+
+export function removeCustomExercise(name: string) {
+  const v = read();
+  v.custom = v.custom.filter((e) => e.name !== name);
+  write(v);
+}
+
+export function learnedCount(): number {
+  return Object.keys(read().learned).length;
+}
+
+/** Forget phrases learned from renames. */
+export function resetLearned() {
+  const v = read();
+  v.learned = {};
+  write(v);
+}
+
+/** Everything stored, for data export. */
+export function exportVocab(): Vocab {
+  return read();
+}

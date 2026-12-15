@@ -30,7 +30,7 @@ function getCtor(): Ctor | undefined {
 }
 
 /** Browser speech-to-text. Calls `onFinal` with each finished utterance. */
-export function useVoiceInput(onFinal: (text: string) => void) {
+export function useVoiceInput(onFinal: (text: string) => void, lang = "en-GB") {
   const [supported] = useState(() => !!getCtor());
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +45,7 @@ export function useVoiceInput(onFinal: (text: string) => void) {
     const C = getCtor();
     if (!C) return;
     const rec = new C();
-    rec.lang = "en-GB";
+    rec.lang = lang;
     rec.continuous = false;
     rec.interimResults = false;
     rec.onresult = (e) => {
@@ -60,7 +60,7 @@ export function useVoiceInput(onFinal: (text: string) => void) {
     };
     recRef.current = rec;
     return () => rec.stop();
-  }, []);
+  }, [lang]);
 
   const start = useCallback(() => {
     setError("");

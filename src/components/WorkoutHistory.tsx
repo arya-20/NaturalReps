@@ -5,7 +5,6 @@ import { WorkoutEntry } from "@/lib/types";
 import { useSettings } from "@/lib/settings";
 import { displayWeight } from "@/lib/units";
 import {
-  isoWeek,
   prSessionIds,
   sessionSetCount,
   sessionTitle,
@@ -17,36 +16,22 @@ import { TrashIcon } from "@/components/icons";
 import EditWorkoutSheet from "@/components/EditWorkoutSheet";
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
-
-function greeting(d: Date) {
-  const h = d.getHours();
-  if (h < 12) return "Morning";
-  if (h < 18) return "Afternoon";
-  return "Evening";
-}
-
 const fmt = (n: number) => Math.round(n).toLocaleString("en-GB");
 
-export default function HomeScreen({
+/** The user's own saved workouts (expand to view, edit or delete). */
+export default function WorkoutHistory({
   history,
   onChanged,
   storage,
-  name,
-  initials,
 }: {
   history: WorkoutEntry[];
   onChanged: () => void;
   storage: { remove: (id: string) => Promise<void>; save: (w: WorkoutEntry) => Promise<void> };
-  name?: string;
-  initials: string;
 }) {
   const { unit } = useSettings();
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkoutEntry | null>(null);
-  const now = useMemo(() => new Date(), []);
-  const week = useMemo(() => weekSummary(history, now), [history, now]);
   const prIds = useMemo(() => prSessionIds(history), [history]);
-  const maxDay = Math.max(1, ...week.days.map((d) => d.volumeKg));
   const conv = (kg: number) => displayWeight(kg, unit) ?? 0;
 
   async function handleDelete(id: string) {
@@ -56,83 +41,14 @@ export default function HomeScreen({
     onChanged();
   }
 
-  const dateLabel = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-
   return (
     <div>
-      {/* greeting */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <p className="eyebrow">
-            {dateLabel} · Week {isoWeek(now)}
-          </p>
-          <h1 className="display mt-1 text-[34px] leading-tight">
-            {greeting(now)}
-            {name ? `, ${name}` : ""}
-          </h1>
-        </div>
-        <div className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface-2 text-[13px] font-semibold">
-          {initials}
-        </div>
-      </div>
-
-      {/* week strip */}
-      <div className="mb-5 grid grid-cols-7 gap-1.5">
-        {week.days.map((d, i) => (
-          <div
-            key={i}
-            className={`rounded-2xl pb-3 pt-2.5 text-center text-[11px] text-muted ${
-              d.isToday ? "border border-line bg-surface" : ""
-            }`}
-          >
-            {DAY_LETTERS[i]}
-            <b className="mt-0.5 block text-base font-semibold text-text">{d.date.getDate()}</b>
-            <i className={`mx-auto mt-1.5 block h-1.5 w-1.5 rounded-full ${d.trained ? "bg-accent" : "bg-line"}`} />
-          </div>
-        ))}
-      </div>
-
-      {/* weekly volume */}
-      <section className="card mb-7 p-5">
-        <div className="flex items-center justify-between">
-          <p className="eyebrow">Volume this week</p>
-          {week.changePct != null && (
-            <span className={`chip ${week.changePct >= 0 ? "chip-accent" : ""}`}>
-              {week.changePct >= 0 ? "↑" : "↓"} {Math.abs(week.changePct)}%
-            </span>
-          )}
-        </div>
-        <p className="display mt-3 text-[60px] leading-[0.95]">
-          {fmt(conv(week.volumeKg))}
-          <span className="ml-1.5 text-[22px] font-normal tracking-normal text-muted">{unit}</span>
-        </p>
-        <p className="mt-1.5 text-[13px] text-muted">
-          {week.sessions} {week.sessions === 1 ? "session" : "sessions"}
-          {week.weekStreak > 1 && ` · ${week.weekStreak}-week streak`}
-        </p>
-        <div className="mt-4 flex h-14 items-end gap-2" aria-hidden>
-          {week.days.map((d, i) => (
-            <div
-              key={i}
-              style={{ height: `${Math.max(12, (d.volumeKg / maxDay) * 100)}%` }}
-              className={`flex-1 rounded-md ${
-                d.isToday && d.volumeKg > 0 ? "bg-accent" : "border border-line bg-surface-2"
-              }`}
-            />
-          ))}
-        </div>
-      </section>
-
       {/* recent sessions */}
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-[17px] font-semibold">Recent sessions</h2>
-        <span className="text-[13px] text-muted">{history.length} total</span>
-      </div>
+      <p className="mb-3 text-[13px] text-muted">{history.length} workouts</p>
 
       {history.length === 0 ? (
         <div className="card border-dashed p-8 text-center text-sm text-muted">
-          No sessions yet. Tap <span className="font-semibold text-accent">+</span> and describe your
-          workout.
+          No workouts yet. Tap <span className="font-semibold text-accent">+</span> to start one.
         </div>
       ) : (
         <ul className="space-y-2.5">
@@ -213,6 +129,66 @@ export default function HomeScreen({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** This week: training-day strip + weekly volume vs last week. */
+export function WeekCard({ history }: { history: WorkoutEntry[] }) {
+  const { unit } = useSettings();
+  const [now] = useState(() => new Date());
+  const week = useMemo(() => weekSummary(history, now), [history, now]);
+  const maxDay = Math.max(1, ...week.days.map((d) => d.volumeKg));
+  const conv = (kg: number) => displayWeight(kg, unit) ?? 0;
+  return (
+    <div>
+      {/* week strip */}
+      <div className="mb-5 grid grid-cols-7 gap-1.5">
+        {week.days.map((d, i) => (
+          <div
+            key={i}
+            className={`rounded-2xl pb-3 pt-2.5 text-center text-[11px] text-muted ${
+              d.isToday ? "border border-line bg-surface" : ""
+            }`}
+          >
+            {DAY_LETTERS[i]}
+            <b className="mt-0.5 block text-base font-semibold text-text">{d.date.getDate()}</b>
+            <i className={`mx-auto mt-1.5 block h-1.5 w-1.5 rounded-full ${d.trained ? "bg-accent" : "bg-line"}`} />
+          </div>
+        ))}
+      </div>
+
+      {/* weekly volume */}
+      <section className="card p-5">
+        <div className="flex items-center justify-between">
+          <p className="eyebrow">Volume this week</p>
+          {week.changePct != null && (
+            <span className={`chip ${week.changePct >= 0 ? "chip-accent" : ""}`}>
+              {week.changePct >= 0 ? "↑" : "↓"} {Math.abs(week.changePct)}%
+            </span>
+          )}
+        </div>
+        <p className="display mt-3 text-[60px] leading-[0.95]">
+          {fmt(conv(week.volumeKg))}
+          <span className="ml-1.5 text-[22px] font-normal tracking-normal text-muted">{unit}</span>
+        </p>
+        <p className="mt-1.5 text-[13px] text-muted">
+          {week.sessions} {week.sessions === 1 ? "session" : "sessions"}
+          {week.weekStreak > 1 && ` · ${week.weekStreak}-week streak`}
+        </p>
+        <div className="mt-4 flex h-14 items-end gap-2" aria-hidden>
+          {week.days.map((d, i) => (
+            <div
+              key={i}
+              style={{ height: `${Math.max(12, (d.volumeKg / maxDay) * 100)}%` }}
+              className={`flex-1 rounded-md ${
+                d.isToday && d.volumeKg > 0 ? "bg-accent" : "border border-line bg-surface-2"
+              }`}
+            />
+          ))}
+        </div>
+      </section>
+
     </div>
   );
 }

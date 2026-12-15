@@ -255,7 +255,7 @@ function CustomSheet({ extras, onAdd, onClose }: { extras: boolean; onAdd: (e: U
   );
 }
 
-function GoalsSheet({ meta, onSave, onClose }: { meta: NutritionMeta; onSave: (m: Partial<NutritionMeta>) => void; onClose: () => void }) {
+export function GoalsSheet({ meta, onSave, onClose }: { meta: NutritionMeta; onSave: (m: Partial<NutritionMeta>) => void; onClose: () => void }) {
   const [goals, setGoals] = useState({ ...DEFAULT_META.goals, ...meta.goals });
   const [extras, setExtras] = useState(meta.extras);
   const [usuals, setUsuals] = useState(meta.usuals);

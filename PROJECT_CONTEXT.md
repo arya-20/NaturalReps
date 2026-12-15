@@ -90,10 +90,17 @@ Weights always stored in **kg**; display converts to the chosen unit.
 6. Check Auth → Templates: verification + password-reset email sender name looks right.
 
 ### Build next
-1. **Test Friends end-to-end** with a second account (request → accept → shared workout appears in feed). Check rules in Firebase console → Rules Playground.
-2. Friends extras: PR badges in feed, reactions, back-fill older workouts when sharing is first turned on.
+1. **Test Friends end-to-end** with a second account (request → accept → workout in feed → kudos). Check rules in Firebase console → Rules Playground.
+2. Friends extras: PR badges in feed, comments, back-fill older workouts when sharing is first turned on, block/report.
 3. **Native iOS via Capacitor** — needs Xcode; Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
 5. Fix old lint error in `src/lib/settings.tsx` (setState in effect).
+
+### Done (16 Dec 2026)
+- **Home = friends feed** (Instagram-style): active-this-week avatars (tap to filter), workout cards with headline lifts, kudos 💪, Friends sheet (add / invite / requests) with badge.
+- **Profile tab** (replaces Friends + Progress): photo, name, @username, stats row (workouts / friends / week streak), Edit profile, Share profile, verify-email banner; tabs Progress · Workouts · Nutrition.
+- **Settings page**: edit profile (photo, name, username change), email status, change password, units, rest-timer alert (vibrates), voice language, keep screen on, my exercises, nutrition goals, friends & sharing, export data (JSON), sign out, delete account, privacy policy (`/privacy`), terms (`/terms`), feedback, version.
+- Email verification no longer blocks the app — only social features need it (rules updated).
+- Support email is set in `src/lib/app.ts` (currently personal Gmail; change before publishing widely).
 
 ### Done (15 Dec 2026, late)
 - Progress redesign: Training | Nutrition tabs, one clean chart, compact stats, PBs collapsed; nutrition history (7D/30D bars vs goal line, goal-hit count, averages).

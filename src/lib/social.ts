@@ -1,13 +1,15 @@
 // Friends: usernames, friend requests and a shared workout feed.
 //
 //   usernames/{name}               { uid }                       – unique handle → uid
-//   profiles/{uid}                 { username, display_name, share, created_at }
+//   profiles/{uid}                 { username, display_name, share, created_at, photo? (small JPEG data URL) }
 //   friendships/{uidA_uidB}        { members:[a,b] (sorted), requester, status: pending|accepted, created_at }
-//   users/{uid}/shared/{workoutId} { …workout summary, no notes }  – readable by accepted friends only
+//   users/{uid}/shared/{workoutId} { …workout summary, no notes, kudos: uid[] }  – readable by accepted friends only
 //
 // Access is enforced by firestore.rules; this file just reads/writes.
 
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -30,6 +32,7 @@ export interface Profile {
   username: string;
   display_name: string;
   share: boolean;
+  photo?: string;
 }
 
 export interface Friendship {
@@ -42,6 +45,7 @@ export interface Friendship {
 export interface SharedWorkout extends Omit<WorkoutEntry, "notes" | "raw_text"> {
   owner: string;
   username: string;
+  kudos?: string[];
 }
 
 export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
@@ -80,6 +84,53 @@ export async function createProfile(uid: string, username: string, displayName: 
 
 export async function setSharing(uid: string, share: boolean) {
   await updateDoc(doc(db, "profiles", uid), { share });
+}
+
+/** Update display name and/or photo ("" photo removes it). */
+export async function updateProfile(uid: string, patch: { display_name?: string; photo?: string | null }) {
+  const data: Record<string, unknown> = {};
+  if (patch.display_name != null) data.display_name = patch.display_name.trim().slice(0, 40);
+  if (patch.photo !== undefined) data.photo = patch.photo ?? "";
+  await updateDoc(doc(db, "profiles", uid), data);
+}
+
+/** Move to a new username atomically (old one is released). */
+export async function changeUsername(uid: string, oldName: string, newName: string) {
+  const name = newName.trim().toLowerCase();
+  if (!USERNAME_RE.test(name)) throw Object.assign(new Error("bad username"), { code: "username/invalid" });
+  if (name === oldName) return;
+  const taken = await getDoc(doc(db, "usernames", name));
+  if (taken.exists()) throw Object.assign(new Error("taken"), { code: "username/taken" });
+  const batch = writeBatch(db);
+  batch.set(doc(db, "usernames", name), { uid });
+  batch.delete(doc(db, "usernames", oldName));
+  batch.update(doc(db, "profiles", uid), { username: name });
+  await batch.commit();
+}
+
+/** Give / take back kudos on a friend's workout. */
+export async function setKudos(owner: string, workoutId: string, me: string, on: boolean) {
+  await updateDoc(doc(db, "users", owner, "shared", workoutId), { kudos: on ? arrayUnion(me) : arrayRemove(me) });
+}
+
+/** Shrink an image file to a square JPEG data URL small enough to store on the profile. */
+export async function imageToAvatar(file: File, size = 256): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = url;
+    });
+    const s = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    canvas.getContext("2d")!.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+    return canvas.toDataURL("image/jpeg", 0.8);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Look up a user by username. */
@@ -126,7 +177,7 @@ export async function shareWorkout(uid: string, w: WorkoutEntry) {
     ...(w.duration_s != null ? { duration_s: w.duration_s } : {}),
     ...(w.title ? { title: w.title } : {}),
   };
-  await setDoc(doc(db, "users", uid, "shared", w.id), shared);
+  await setDoc(doc(db, "users", uid, "shared", w.id), shared, { merge: true }); // keeps kudos
 }
 
 export const unshareWorkout = (uid: string, id: string) => deleteDoc(doc(db, "users", uid, "shared", id));
