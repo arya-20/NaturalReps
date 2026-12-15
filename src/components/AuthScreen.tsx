@@ -55,7 +55,7 @@ export default function AuthScreen() {
 
       {/* hero */}
       <div className="flex flex-1 flex-col justify-center py-10">
-        <p className="eyebrow mb-3">AI workout log</p>
+        <p className="eyebrow mb-3">Voice workout log</p>
         <h1 className="display text-[44px] leading-[1.02]">
           Log lifts the way <span className="text-accent">you talk.</span>
         </h1>

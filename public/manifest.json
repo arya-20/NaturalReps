@@ -1,7 +1,7 @@
 {
   "name": "NaturalReps",
   "short_name": "NaturalReps",
-  "description": "Log your workouts in plain English. AI does the rest.",
+  "description": "Log your workouts by voice, as you train. Works offline.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

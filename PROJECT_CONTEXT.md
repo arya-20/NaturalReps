@@ -1,133 +1,81 @@
 # NaturalReps — Project Context & Next Steps
 
-_A working brief for the app. Not committed secrets — keep real keys out of this file._
+_A working brief for the app. Keep real keys out of this file._
 
 ## One-line description (for non-technical readers)
-**NaturalReps is a phone app where you describe your gym workout in plain English (or by speaking) and AI instantly turns it into a clean, organised log — built with TypeScript and Next.js, powered by OpenAI, and hosted on Vercel.**
+**NaturalReps is a phone app where you log your gym workout by speaking or typing as you train ("bench 80 for 8", "same again"); it understands you on the phone itself, so it's instant, free and works offline. Built with TypeScript and Next.js, hosted on Vercel.**
 
-## Where everything lives (quick reference for next session)
+## Where everything lives
 | Thing | Location |
 |---|---|
 | Live app (hosting) | **Vercel** → https://natural-reps.vercel.app |
 | Source code (git) | **GitHub** → https://github.com/arya-20/NaturalReps |
 | Local project folder | `~/local-projects/personal/NaturalReps` (outside OneDrive) |
-| Background source image (spare copy) | `portfolio/gym-ai/images.png` (kept for reference) |
-| Original image on Desktop | moved to `Desktop/portfolio/images.png` |
-| OpenAI API key (server) | **Vercel** → Project → Settings → Environment Variables → `OPENAI_API_KEY` |
-| OpenAI API key (local dev) | `portfolio/gym-ai/.env.local` (git-ignored; copy from `.env.example`) |
 | Auth + database | **Firebase** → console.firebase.google.com (project `naturalreps`) |
-| Firebase config (local dev) | `.env.local` → `NEXT_PUBLIC_FIREBASE_*` |
+| Firebase config (local dev) | `.env.local` → `NEXT_PUBLIC_FIREBASE_*` (template: `.env.example`) |
 | Firebase config (production) | Vercel → Environment Variables → `NEXT_PUBLIC_FIREBASE_*` |
 | Deploy trigger | any `git push` to `main` → Vercel auto-deploys |
-| Headless screenshot tool (for visual checks) | Microsoft Edge at `/Applications/Microsoft Edge.app` (Chromium; use `--headless=new --screenshot=`) |
-
-## What it is
-An AI-powered gym workout logger. Users describe a workout in plain English (or by
-voice); an LLM parses it into structured, editable training data. Built as a PWA so
-it installs to the home screen and can later be wrapped for the App Store.
-
-- **Live:** https://natural-reps.vercel.app
-- **Repo:** https://github.com/arya-20/NaturalReps
-- **Local path:** `portfolio/gym-ai`
+| Headless screenshot tool | Microsoft Edge (`--headless=new --screenshot=`; min window width ~500px) |
 
 ## Stack
-- Next.js (App Router) + TypeScript + Tailwind CSS
-- OpenAI `gpt-4o-mini` (JSON-schema structured output) via the `/api/parse` serverless route
-- Recharts (progress charts), IndexedDB (offline local history)
-- Firebase Auth (Google + email/password) + Cloud Firestore (per-user storage)
-- Geist (UI) + Geist Mono (labels/numbers); "Volt" theme tokens in `globals.css`
-- Deployed on Vercel (auto-deploys on push to `main`)
+- Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4
+- **On-device parser** (`lib/ruleParser.ts`) — runs on the device, no network
+- Firebase Auth (Google + email/password) + Cloud Firestore with persistent offline cache
+- IndexedDB fallback when signed out; Recharts; Geist + Geist Mono
+- Tests: Node's built-in test runner (`npm test`, ~900 cases)
+
+## How the parser works
+1. Clean text, turn number words into numbers ("one hundred and twenty" → 120).
+2. Find exercise names: exact alias → user-learned phrase → typo-tolerant (edit distance) → sound-alike (simplified Metaphone).
+3. Tag remaining words (kg, for, x, sets, warm up, failure, same again, then…).
+4. Apply gym-grammar patterns ("3x8 at 80", "80 for 8, 8, 6", "60, 65, 70… all 8 reps").
+5. Flag anything guessed (confidence "low") so the UI says "check the numbers".
+
+`parseIntoSession()` adds an utterance to a live session: a lift name alone starts an empty card; bare numbers go to the current lift; "same again" / "last one to failure" edit the last set.
 
 ## Project map
 ```
 src/
-  app/
-    layout.tsx        # fonts, SettingsProvider, AuthProvider, phone-width frame
-    page.tsx          # tab state (home/post/profile)
-    globals.css       # Volt design tokens (bg/surface/line/accent…) + shared classes
-    api/parse/route.ts# OpenAI parse: rate limit, validation, canonicalise
+  app/page.tsx              # tabs + live session wiring (+ starts session & timer)
   components/
-    BottomNav.tsx        # floating dock: Home / Progress + lime log button
-    icons.tsx            # inline stroke icons
-    HomeScreen.tsx       # workout history
-    PostScreen.tsx       # text/voice input -> parse -> edit -> save
-    ProfileScreen.tsx    # units toggle, stats, charts
-    ProgressCharts.tsx   # volume + estimated 1RM over time
-    WorkoutView.tsx      # unit-aware, editable set list
+    SessionScreen.tsx       # live session: timer, rest timer, cards, voice/text dock, undo, finish
+    ExercisePicker.tsx      # search / rename / create custom exercise
+    WorkoutView.tsx         # read-only list + editable ExerciseCard
+    HomeScreen.tsx · ProfileScreen.tsx · ProgressCharts.tsx · BottomNav.tsx · AuthScreen.tsx
   lib/
-    stats.ts        # week summary, streaks, PRs, session titles, e1RM series
-    exercises.ts    # canonical exercise catalog + aliases + canonicalise()
-    storage.ts      # IndexedDB CRUD
-    settings.tsx    # unit preference context (localStorage)
-    units.ts        # kg/lb + Epley 1RM
-    useVoiceInput.ts# Web Speech API hook
-    types.ts        # shared types
-public/
-  icon.svg          # app icon (lime dumbbell)
+    ruleParser.ts           # on-device parser (parseWorkoutRules, parseIntoSession)
+    exercises.ts            # catalogue (~115 lifts + aliases), matching, sound-alike keys
+    userVocab.ts            # custom exercises + learned phrases (localStorage)
+    session.ts              # useActiveSession (persisted to localStorage, undo)
+    stats.ts                # week summary, streaks, PRs, session titles, e1RM series
+    firebase.ts · firestore.ts · storage.ts · useStorage.ts · auth.tsx · settings.tsx · units.ts
+test/
+  ruleParser.test.ts · holdout.test.ts · session.test.ts · variations.test.ts
 ```
+
+## Improving parser accuracy
+- New slang / mis-hearing → add to `aliases` in `src/lib/exercises.ts` (never rename an existing `name`).
+- New phrasing → add a case to `test/ruleParser.test.ts`, run `npm test`, fix.
+- Users can also teach it: renaming a card learns the phrase; "Add as new exercise" creates custom lifts.
 
 ## Data model
 ```ts
-WorkoutEntry {
-  id, created_at, raw_text,
-  exercises: [{ exercise, sets: [{ weight_kg, reps, warmup, to_failure }] }]
-}
+WorkoutEntry { id, created_at, raw_text, duration_s?,
+  exercises: [{ exercise, sets: [{ weight_kg, reps, warmup, to_failure }] }] }
 ```
 Weights always stored in **kg**; display converts to the chosen unit.
 
-## OpenAI token setup
-
-### Buying tokens (credit)
-1. Go to https://platform.openai.com and sign in.
-2. Open **Settings → Billing** (https://platform.openai.com/account/billing).
-3. Click **Add payment method** and enter a card.
-4. Click **Add to credit balance** (or **Buy credits**) — a small amount like **$5–$10** lasts a very long time for this app.
-5. (Optional) Set a **monthly usage limit** under Billing → Limits so you never overspend.
-6. Credit is prepaid; when it runs out, parsing stops until you top up. `gpt-4o-mini` costs ~a fraction of a cent per workout log.
-
-### API key
-1. Create a key at https://platform.openai.com/api-keys → **Create new secret key** → copy it (shown once).
-2. **Local dev:** `cp .env.example .env.local` then set `OPENAI_API_KEY=sk-...` (`.env*` is git-ignored).
-3. **Vercel:** Project → Settings → Environment Variables → `OPENAI_API_KEY` (already configured for the live deploy). Redeploy after changing.
-
-## Security posture (current PoC)
-- Per-IP rate limit (10 req/min) — **in-memory per serverless instance** (not global).
-- Input validation: JSON content-type, string check, 800-char cap.
-- Global security headers (nosniff, X-Frame-Options DENY, Referrer-Policy, Permissions-Policy, HSTS).
-- OpenAI key server-side only.
-
----
+## Firebase setup (done — for reference)
+1. Authentication → Sign-in method → enable **Email/Password** and **Google**.
+2. Firestore → create (europe-west2) → publish `firestore.rules`.
+3. Authentication → Settings → **Authorized domains** → add `natural-reps.vercel.app`.
 
 ## Next steps
-
-### 1. Harden rate limiting (recommended before sharing widely)
-Swap the in-memory limiter for a shared store so limits hold across serverless instances.
-- Use **Upstash Redis** (free tier) + `@upstash/ratelimit`.
-- Env vars: `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
-
-### 2. Auth (Firebase) — DONE ✅
-Google + email/password login, per-user Firestore storage, sign-out. IndexedDB used as fallback when signed out.
-- Code: `lib/firebase.ts` (init), `lib/auth.tsx` (AuthProvider), `lib/firestore.ts` (per-user CRUD), `lib/useStorage.ts` (Firestore when signed in, else IndexedDB), `components/AuthScreen.tsx` (login/signup).
-- Data model in Firestore: `users/{uid}/workouts/{id}`.
-- Security rules: `firestore.rules` (users can only read/write their own docs).
-- Env vars (public config): `NEXT_PUBLIC_FIREBASE_*` in `.env.local` and Vercel.
-- **Firebase console setup that was required (record for reference):**
-  1. Authentication → Sign-in method → enable **Email/Password** and **Google** (set support email).
-  2. Firestore Database → create (europe-west2) → publish rules from `firestore.rules`.
-  3. Authentication → Settings → **Authorized domains** → add `natural-reps.vercel.app` (localhost already there). *This was the fix for Google sign-in failing.*
-- Google sign-in uses popup, falls back to redirect if the popup is blocked.
-- Firebase console: https://console.firebase.google.com (project `naturalreps`).
-
-### 3. Product polish
-- Screenshot/GIF into `docs/screenshot.png` for the README.
-- Rest timer + routine builder.
-- Social feed for the Post tab (needs auth first).
-- Edit an already-saved workout (currently edit is pre-save only).
-
-### 4. Native / Apple Health (future)
-- Wrap with **Capacitor** to ship iOS/Android from the same codebase.
-- Apple Health (HealthKit) read/write via a Capacitor plugin — requires the native wrapper + App Store enrolment ($99/yr).
+- Nutrition tab: protein + water first, carbs/fibre/calories optional; quick-add buttons and saved "usuals".
+- Friends tab: feed of friends' sessions (needs new Firestore rules + usernames/invites).
+- Native iOS via **Capacitor**: Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
+- Edit saved workouts.
 
 ## Known caveats
-- Source image has a faint watermark bottom-right (vignette dims it).
-- Voice input support varies by browser; it hides itself if unsupported.
+- Web voice input depends on the browser (Safari/Chrome OK); hidden if unsupported.
+- Google sign-in can be unreliable in iOS home-screen mode; email login is reliable.

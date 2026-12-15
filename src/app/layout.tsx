@@ -15,9 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "NaturalReps — AI workout logger",
+  title: "NaturalReps — voice workout logger",
   description:
-    "Log your workouts in plain English or by voice. AI turns it into clean, structured training data.",
+    "Log your workouts by voice or text, as you train. Works offline.",
   manifest: "/manifest.json",
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "NaturalReps" },

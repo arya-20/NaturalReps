@@ -18,4 +18,6 @@ export interface WorkoutEntry extends ParsedWorkout {
   id: string;
   created_at: string; // ISO timestamp
   raw_text: string;
+  /** Session length in seconds (live sessions only). */
+  duration_s?: number;
 }

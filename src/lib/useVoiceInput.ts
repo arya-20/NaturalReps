@@ -21,40 +21,46 @@ interface SpeechRecognitionLike {
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
 }
+type Ctor = new () => SpeechRecognitionLike;
 
+function getCtor(): Ctor | undefined {
+  if (typeof window === "undefined") return undefined;
+  const w = window as unknown as { SpeechRecognition?: Ctor; webkitSpeechRecognition?: Ctor };
+  return w.SpeechRecognition || w.webkitSpeechRecognition;
+}
+
+/** Browser speech-to-text. Calls `onFinal` with each finished utterance. */
 export function useVoiceInput(onFinal: (text: string) => void) {
-  const [supported, setSupported] = useState(false);
+  const [supported] = useState(() => !!getCtor());
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const recRef = useRef<SpeechRecognitionLike | null>(null);
-
+  const cb = useRef(onFinal);
   useEffect(() => {
-    const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (Ctor) {
-      setSupported(true);
-      const rec = new Ctor();
-      rec.lang = "en-GB";
-      rec.continuous = false;
-      rec.interimResults = false;
-      rec.onresult = (e) => {
-        let text = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          if (e.results[i].isFinal) text += e.results[i][0].transcript;
-        }
-        if (text) onFinal(text.trim());
-      };
-      rec.onend = () => setListening(false);
-      rec.onerror = (ev) => {
-        setError(ev.error || "Voice error");
-        setListening(false);
-      };
-      recRef.current = rec;
-    }
+    cb.current = onFinal;
   }, [onFinal]);
+
+  // Create the recogniser once; the latest callback is read through a ref.
+  useEffect(() => {
+    const C = getCtor();
+    if (!C) return;
+    const rec = new C();
+    rec.lang = "en-GB";
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      let text = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) text += e.results[i][0].transcript;
+      if (text.trim()) cb.current(text.trim());
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = (ev) => {
+      if (ev.error !== "no-speech" && ev.error !== "aborted") setError(ev.error || "Voice error");
+      setListening(false);
+    };
+    recRef.current = rec;
+    return () => rec.stop();
+  }, []);
 
   const start = useCallback(() => {
     setError("");

@@ -1,5 +1,5 @@
-// Canonical exercise catalogue. Both parsers (on-device rules + AI fallback)
-// map free text to `name` values here, so a lift is always stored under one name.
+// Canonical exercise catalogue. The on-device parser maps free text / speech to
+// `name` values here, so a lift is always stored under one name.
 //
 // IMPORTANT: never rename an existing `name` — saved workouts reference it.
 // Add new spellings / slang / speech mis-hearings to `aliases` instead.
@@ -40,7 +40,7 @@ export const EXERCISE_CATALOG: CatalogExercise[] = [
   { name: "Trap Bar Deadlift", muscle: "Back", aliases: ["hex bar deadlift", "trap bar", "hex bar", "trap bar dead"] },
   { name: "Rack Pull", muscle: "Back", aliases: ["block pull"] },
   { name: "Good Morning", muscle: "Hamstrings", aliases: ["good mornings"] },
-  { name: "Hyperextension", muscle: "Back", aliases: ["back extension", "hyper extension", "45 degree back extension", "roman chair"] },
+  { name: "Hyperextension", muscle: "Back", aliases: ["back extension", "hyper extension", "roman chair"] },
 
   // ---- Chest ----
   { name: "Barbell Bench Press", muscle: "Chest", aliases: ["bench press", "bench", "flat bench", "barbell bench", "flat barbell bench", "flat bench press", "benching", "benched", "bench pressed", "paused bench", "bench chest"] },
@@ -107,7 +107,7 @@ export const EXERCISE_CATALOG: CatalogExercise[] = [
   { name: "Smith Machine Squat", muscle: "Quads", aliases: ["smith squat", "smith machine squat"] },
   { name: "Pendulum Squat", muscle: "Quads", aliases: ["pendulum"] },
   { name: "Belt Squat", muscle: "Quads", aliases: [] },
-  { name: "Leg Press", muscle: "Quads", aliases: ["leg press machine", "45 degree leg press", "legpress", "single leg press"] },
+  { name: "Leg Press", muscle: "Quads", aliases: ["leg press machine", "legpress", "single leg press"] },
   { name: "Leg Extension", muscle: "Quads", aliases: ["quad extension", "leg extensions", "leg ext", "extensions", "quad extensions"] },
   { name: "Leg Curl", muscle: "Hamstrings", aliases: ["hamstring curl", "lying leg curl", "seated leg curl", "ham curl", "hamstring curls", "lying hamstring curl", "seated hamstring curl"] },
   { name: "Nordic Curl", muscle: "Hamstrings", bodyweight: true, aliases: ["nordic", "nordics", "nordic hamstring curl"] },
@@ -132,17 +132,41 @@ export const EXERCISE_CATALOG: CatalogExercise[] = [
   { name: "Pallof Press", muscle: "Core", aliases: ["pallof", "paloff press"] },
 ];
 
-// Flat list of canonical names for the AI prompt.
+// Flat list of canonical names (pickers, search).
 export const CANONICAL_NAMES: string[] = EXERCISE_CATALOG.map((e) => e.name);
 
 const BY_NAME = new Map(EXERCISE_CATALOG.map((e) => [e.name, e]));
 
 export function muscleFor(name: string): string {
-  return BY_NAME.get(name)?.muscle ?? "Other";
+  return BY_NAME.get(name)?.muscle ?? USER_EXERCISES.get(name)?.muscle ?? "Other";
 }
 
 export function isBodyweight(name: string): boolean {
-  return !!BY_NAME.get(name)?.bodyweight;
+  return !!(BY_NAME.get(name)?.bodyweight ?? USER_EXERCISES.get(name)?.bodyweight);
+}
+
+// ---------------------------------------------------------------------------
+// Per-user additions (custom exercises + learned phrases), loaded from the
+// device by lib/userVocab.ts. Checked before the built-in catalogue.
+
+const USER_EXERCISES = new Map<string, CatalogExercise>();
+/** normalised phrase → exercise name (learned from the user's corrections). */
+export const USER_ALIASES = new Map<string, string>();
+
+export function setUserVocabulary(custom: CatalogExercise[], learned: Record<string, string>) {
+  USER_EXERCISES.clear();
+  USER_ALIASES.clear();
+  for (const ex of custom) {
+    USER_EXERCISES.set(ex.name, ex);
+    USER_ALIASES.set(norm(ex.name), ex.name);
+    for (const a of ex.aliases) USER_ALIASES.set(norm(a), ex.name);
+  }
+  for (const [phrase, name] of Object.entries(learned)) USER_ALIASES.set(norm(phrase), name);
+}
+
+/** Every selectable exercise name: built-in + the user's custom ones. */
+export function allExerciseNames(): string[] {
+  return [...CANONICAL_NAMES, ...[...USER_EXERCISES.keys()].filter((n) => !BY_NAME.has(n))];
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +223,51 @@ export const ALIAS_MAP: Map<string, string> = (() => {
 /** Longest alias length in words (bounds the n-gram search). */
 export const MAX_ALIAS_WORDS = Math.max(...[...ALIAS_MAP.keys()].map((k) => k.split(" ").length));
 
+// ---------------------------------------------------------------------------
+// Sound-alike matching for speech mis-hearings ("squad" → squat, "lateral race"
+// → lateral raise). A simplified Metaphone: spell each word the way it sounds,
+// drop vowels after the first letter, and merge voiced/unvoiced pairs.
+
+export function soundKey(phrase: string): string {
+  return phrase
+    .split(" ")
+    .map((w) => {
+      let s = w.replace(/[^a-z]/g, "");
+      if (!s) return "";
+      s = s
+        .replace(/^kn|^gn|^pn|^wr/, (m) => m[1])
+        .replace(/ph/g, "f").replace(/ck/g, "k").replace(/sch/g, "sk").replace(/tch/g, "x")
+        .replace(/sh|ch/g, "x").replace(/th/g, "0").replace(/gh(?![aeiou])/g, "")
+        .replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/q/g, "k").replace(/x/g, "ks")
+        .replace(/dg/g, "j").replace(/g(?=[eiy])/g, "j")
+        .replace(/z/g, "s").replace(/d/g, "t").replace(/b/g, "p").replace(/v/g, "f").replace(/g/g, "k")
+        .replace(/([^aeiou])h/g, "$1").replace(/w(?![aeiou])|y(?![aeiou])/g, "");
+      const first = s[0];
+      const rest = s.slice(1).replace(/[aeiouhwy]/g, "");
+      return ((/[aeiou]/.test(first) ? "a" : first) + rest).replace(/(.)\1+/g, "$1");
+    })
+    .filter(Boolean)
+    .join(" ");
+}
+
+const SOUND_MAP: Map<string, string> = (() => {
+  const map = new Map<string, string | null>();
+  for (const [alias, name] of ALIAS_MAP) {
+    if (alias.replace(/ /g, "").length < 5) continue; // short words collide too easily
+    const k = soundKey(alias);
+    if (k.replace(/ /g, "").length < 3) continue;
+    const prev = map.get(k);
+    map.set(k, prev === undefined || prev === name ? name : null); // null = ambiguous
+  }
+  return new Map([...map].filter((e): e is [string, string] => e[1] !== null));
+})();
+
+/** Exercise whose name *sounds* like the phrase, if unambiguous. */
+export function soundAlike(phrase: string): string | undefined {
+  if (phrase.replace(/ /g, "").length < 5) return undefined;
+  return SOUND_MAP.get(soundKey(phrase));
+}
+
 /** Damerau-free Levenshtein distance (small strings only). */
 export function editDistance(a: string, b: string): number {
   if (a === b) return 0;
@@ -235,10 +304,12 @@ export function fuzzyAlias(phrase: string): { name: string; distance: number } |
  */
 export function canonicalise(input: string): string {
   const n = norm(input);
-  const exact = ALIAS_MAP.get(n) ?? ALIAS_MAP.get(n.replace(/ /g, ""));
+  const exact = USER_ALIASES.get(n) ?? ALIAS_MAP.get(n) ?? ALIAS_MAP.get(n.replace(/ /g, ""));
   if (exact) return exact;
   const fuzzy = fuzzyAlias(n);
   if (fuzzy) return fuzzy.name;
+  const sound = soundAlike(n);
+  if (sound) return sound;
   // longest contained alias (e.g. "paused flat bench press" → bench press)
   let best = "";
   for (const key of ALIAS_MAP.keys())

@@ -6,7 +6,10 @@ import { useAuth } from "@/lib/auth";
 import { useStorage } from "@/lib/useStorage";
 import BottomNav, { Tab } from "@/components/BottomNav";
 import HomeScreen from "@/components/HomeScreen";
-import PostScreen from "@/components/PostScreen";
+import SessionScreen from "@/components/SessionScreen";
+import { useActiveSession } from "@/lib/session";
+import { useSettings } from "@/lib/settings";
+import { loadUserVocab } from "@/lib/userVocab";
 import ProfileScreen from "@/components/ProfileScreen";
 import AuthScreen from "@/components/AuthScreen";
 
@@ -22,7 +25,10 @@ function identity(displayName?: string | null, email?: string | null) {
 export default function Home() {
   const { user, loading, signOut } = useAuth();
   const storage = useStorage();
-  const [tab, setTab] = useState<Tab>("home");
+  const { unit } = useSettings();
+  loadUserVocab();
+  const live = useActiveSession(unit);
+  const [tab, setTab] = useState<Tab>(() => (live.session ? "post" : "home"));
   const [history, setHistory] = useState<WorkoutEntry[]>([]);
 
   const refresh = useCallback(() => {
@@ -52,7 +58,7 @@ export default function Home() {
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
-      <main className="flex-1 px-5 pb-36 pt-[calc(env(safe-area-inset-top)+1rem)]">
+      <main className="flex-1 px-5 pb-48 pt-[calc(env(safe-area-inset-top)+1rem)]">
         {tab === "home" && (
           <HomeScreen
             history={history}
@@ -62,11 +68,12 @@ export default function Home() {
             initials={initials}
           />
         )}
-        {tab === "post" && (
-          <PostScreen
-            storage={storage}
-            onClose={() => setTab("home")}
-            onSaved={() => {
+        {tab === "post" && live.session && (
+          <SessionScreen
+            api={live}
+            save={storage.save}
+            onMinimise={() => setTab("home")}
+            onFinished={() => {
               refresh();
               setTab("home");
             }}
@@ -77,7 +84,17 @@ export default function Home() {
         )}
       </main>
 
-      {tab !== "post" && <BottomNav active={tab} onChange={setTab} />}
+      {tab !== "post" && (
+        <BottomNav
+          active={tab}
+          liveSince={live.session?.started_at ?? null}
+          liveCurrent={live.session?.current ?? null}
+          onChange={(t) => {
+            if (t === "post" && !live.session) live.start(); // + starts the session + timer
+            setTab(t);
+          }}
+        />
+      )}
     </div>
   );
 }

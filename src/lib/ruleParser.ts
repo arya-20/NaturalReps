@@ -1,13 +1,17 @@
 // On-device workout parser: free text / speech → structured sets.
-// Pure function, no network, no AI. Returns a confidence flag so the app can
-// optionally ask the AI fallback to double-check messy input when online.
+// Pure functions, no network. How it works:
+//   1. clean the text and turn number words into numbers
+//   2. find exercise names (exact alias → user-learned → typo-tolerant → sound-alike)
+//   3. tag the remaining words (kg, for, x, sets, warm up, failure, same again…)
+//   4. apply gym-grammar patterns ("3x8 at 80", "80 for 8, 8, 6", "60, 65, 70… all 8")
+//   5. flag anything it had to guess, so the UI can ask the user to check
 
 import type { Exercise, ParsedWorkout, WorkoutSet } from "./types";
-import { ALIAS_MAP, MAX_ALIAS_WORDS, WORD_MAP_LOOKUP, fuzzyAlias, isBodyweight } from "./exercises";
+import { ALIAS_MAP, MAX_ALIAS_WORDS, USER_ALIASES, WORD_MAP_LOOKUP, fuzzyAlias, isBodyweight, soundAlike } from "./exercises";
 
 export interface RuleParseResult {
   workout: ParsedWorkout;
-  /** "high" = safe to use as-is; "low" = worth an AI double-check / user review. */
+  /** "high" = safe to use as-is; "low" = something was guessed — worth a glance. */
   confidence: "high" | "low";
   issues: string[];
 }
@@ -96,7 +100,8 @@ const FILLER = new Set(
 interface Mention { start: number; end: number; name: string; fuzzy: boolean }
 
 function lookup(words: string[]): string | undefined {
-  const hit = ALIAS_MAP.get(words.join(" ")) ?? ALIAS_MAP.get(words.join(""));
+  const hit =
+    USER_ALIASES.get(words.join(" ")) ?? ALIAS_MAP.get(words.join(" ")) ?? ALIAS_MAP.get(words.join(""));
   if (hit) return hit;
   const last = words[words.length - 1];
   if (last.length > 3 && last.endsWith("s")) {
@@ -115,7 +120,7 @@ function findMentions(words: string[]): Mention[] {
   while (i < mapped.length) {
     if (isDigits(mapped[i]) || isSep(mapped[i])) { i++; continue; }
     let found: Mention | null = null;
-    for (let len = Math.min(MAX_ALIAS_WORDS, mapped.length - i); len >= 1 && !found; len--) {
+    for (let len = Math.min(Math.max(MAX_ALIAS_WORDS, 6), mapped.length - i); len >= 1 && !found; len--) {
       const span = mapped.slice(i, i + len);
       if (span.some(isSep) || span.some(isDigits)) continue;
       if (len === 1 && FILLER.has(span[0])) continue;
@@ -127,7 +132,9 @@ function findMentions(words: string[]): Mention[] {
         const span = mapped.slice(i, i + len);
         if (span.some((w) => FILLER.has(w) || isDigits(w) || isSep(w))) continue;
         const f = fuzzyAlias(span.join(" "));
+        const sound = f ? undefined : soundAlike(span.join(" "));
         if (f) found = { start: i, end: i + len, name: f.name, fuzzy: true };
+        else if (sound) found = { start: i, end: i + len, name: sound, fuzzy: true };
       }
     }
     if (found) { out.push(found); i = found.end; } else i++;
@@ -233,6 +240,8 @@ interface Clause {
   last: boolean;
   all: boolean;
   again: number;
+  /** "one more at 220 for 8" — "again" before any numbers just introduces the set */
+  againLead: number;
   bw: boolean;
 }
 
@@ -248,7 +257,7 @@ function splitWeightReps(vals: number[]): { w: number[]; r: number[] } | null {
 }
 
 function readClause(toks: Tok[], unit: Unit, issues: string[]): Clause {
-  const c: Clause = { weights: [], reps: [], pairs: [], bare: [], warmup: false, failure: false, first: false, last: false, all: false, again: 0, bw: false };
+  const c: Clause = { weights: [], reps: [], pairs: [], bare: [], warmup: false, failure: false, first: false, last: false, all: false, again: 0, againLead: 0, bw: false };
   const kw = (i: number) => (toks[i]?.t === "kw" ? (toks[i] as { k: string }).k : "");
   const num = (i: number) => (toks[i]?.t === "num" ? (toks[i] as { v: number }).v : null);
   type U = Unit | "each" | "plates" | null;
@@ -296,7 +305,10 @@ function readClause(toks: Tok[], unit: Unit, issues: string[]): Clause {
       else if (t.k === "last") c.last = true;
       else if (t.k === "all") c.all = true;
       else if (t.k === "bw") c.bw = true;
-      else if (t.k === "again") c.again++;
+      else if (t.k === "again") {
+        if (toks.slice(0, i).some((x) => x.t === "num")) c.again++;
+        else c.againLead++;
+      }
       else if (t.k === "x" && num(i + 1) != null && (c.pairs.length || c.reps.length) && kw(i + 2) !== "x" && kw(i + 2) !== "for") {
         c.count = num(i + 1)!; // "80 for 8 x3"
         i += 2;
@@ -484,11 +496,19 @@ function splitClauses(toks: Tok[]): Tok[][] {
   return out.filter((c) => c.length);
 }
 
-function interpretBlock(toks: Tok[], unit: Unit, name: string, issues: string[]): WorkoutSet[] {
-  const sets: WorkoutSet[] = [];
+function interpretBlock(toks: Tok[], unit: Unit, name: string, issues: string[], initial: WorkoutSet[] = []): WorkoutSet[] {
+  const sets: WorkoutSet[] = initial.map((s) => ({ ...s }));
+  const base = sets.length;
   let declared: number | null = null;
   let pendingCount: number | null = null;
+  // a trailing run of half-filled sets from earlier ("60, 65, 70kg" said before "all 8 reps")
   let prev: { start: number; end: number } | null = null;
+  if (base) {
+    let k = base;
+    const half = (s: WorkoutSet) => s.reps == null || s.weight_kg == null;
+    while (k > 0 && half(sets[k - 1])) k--;
+    prev = k < base ? { start: k, end: base } : { start: base - 1, end: base };
+  }
 
   splitClauses(toks).forEach((ct) => {
     const c = readClause(ct, unit, issues);
@@ -502,7 +522,7 @@ function interpretBlock(toks: Tok[], unit: Unit, name: string, issues: string[])
         prev = { start: prev!.start, end: sets.length };
         return;
       }
-      if (sets.length === 0 && declared == null) declared = c.count;
+      if (sets.length === base && declared == null) declared = c.count;
       else pendingCount = c.count;
       return;
     }
@@ -516,7 +536,7 @@ function interpretBlock(toks: Tok[], unit: Unit, name: string, issues: string[])
 
     // pure modifiers: "same again", "last one to failure", "first was a warm-up"
     if (nothing && c.more == null) {
-      for (let n = 0; n < c.again && sets.length; n++) sets.push({ ...sets[sets.length - 1], warmup: false });
+      for (let n = 0; n < c.again + c.againLead && sets.length; n++) sets.push({ ...sets[sets.length - 1], warmup: false });
       if (c.warmup && sets.length) (c.last ? sets[sets.length - 1] : sets[0]).warmup = true;
       if (c.failure && sets.length) {
         if (c.all) sets.forEach((s) => !s.warmup && (s.to_failure = true));
@@ -565,48 +585,126 @@ function interpretBlock(toks: Tok[], unit: Unit, name: string, issues: string[])
   });
 
   if (declared != null) {
-    const d: number = declared;
-    if (sets.length && sets.length < d) {
-      const base = [...sets].reverse().find((s) => !s.warmup) ?? sets[sets.length - 1];
-      while (sets.length < d) sets.push({ ...base, warmup: false, to_failure: false });
-    } else if (sets.length > d) issues.push(`${name}: said ${d} sets but found ${sets.length}`);
+    const d: number = declared + base;
+    if (sets.length > base && sets.length < d) {
+      const tmpl = [...sets].reverse().find((s) => !s.warmup) ?? sets[sets.length - 1];
+      while (sets.length < d) sets.push({ ...tmpl, warmup: false, to_failure: false });
+    } else if (sets.length > d) issues.push(`${name}: said ${declared} sets but found ${sets.length - base}`);
   }
   return sets;
 }
 
 // ---------------------------------------------------------------------------
-// 7. Public entry point
+// 7. Public entry points
 
-export function parseWorkoutRules(text: string, unit: Unit = "kg"): RuleParseResult {
+interface Block { name: string; phrase: string; sets: WorkoutSet[] }
+
+function contentful(toks: Tok[]): boolean {
+  return toks.some((t) => t.t === "num" || (t.t === "kw" && /^(again|failure|warmup|bw|more)$/.test(t.k)));
+}
+
+/**
+ * Core parser. With `session`, sets are appended to exercises already logged,
+ * and leading numbers with no exercise name ("80 for 8", "same again") go to `current`.
+ */
+function parseCore(
+  text: string,
+  unit: Unit,
+  session: Exercise[] | null,
+  current: string | null
+): { blocks: Block[]; issues: string[] } {
   const issues: string[] = [];
   const words = cleanText(text);
   const mentions = findMentions(words);
-  if (!mentions.length) return { workout: { exercises: [] }, confidence: "low", issues: ["no known exercise found"] };
+  const existing = (name: string) => session?.find((e) => e.exercise === name)?.sets ?? [];
+  const blocks: Block[] = [];
+  const touch = (b: Block) => {
+    const same = blocks.find((x) => x.name === b.name);
+    if (same) { same.sets = b.sets; same.phrase ||= b.phrase; } else blocks.push(b);
+  };
+
+  // words before the first named exercise belong to the current one
+  const leadEnd = mentions.length ? blockStart(words, mentions[0], 0) : words.length;
+  if (session && current && leadEnd > 0) {
+    const toks = tokenise(words.slice(0, leadEnd));
+    if (contentful(toks)) {
+      const prior = blocks.find((b) => b.name === current)?.sets ?? existing(current);
+      touch({ name: current, phrase: "", sets: interpretBlock(toks, unit, current, issues, prior) });
+    }
+  } else if (!mentions.length) {
+    issues.push("no known exercise found");
+  }
+  if (!mentions.length) return { blocks, issues };
 
   for (const m of mentions) if (m.fuzzy) issues.push(`matched "${words.slice(m.start, m.end).join(" ")}" → ${m.name}`);
-  const starts = mentions.map((m, k) => (k === 0 ? 0 : blockStart(words, m, mentions[k - 1].end)));
+  const starts = mentions.map((m, k) => (k === 0 ? (session && current ? leadEnd : 0) : blockStart(words, m, mentions[k - 1].end)));
 
-  const exercises: Exercise[] = [];
   mentions.forEach((m, k) => {
     const to = k + 1 < mentions.length ? starts[k + 1] : words.length;
     const toks = [...tokenise(words.slice(starts[k], m.start)), ...tokenise(words.slice(m.end, to))];
     const unknown = toks.filter((t): t is { t: "word"; w: string } => t.t === "word" && !FILLER.has(t.w)).map((t) => t.w);
     if (unknown.length) issues.push(`${m.name}: unrecognised "${unknown.join(" ")}"`);
-    const sets = interpretBlock(toks, unit, m.name, issues);
-    const prevEx = exercises[exercises.length - 1];
-    if (prevEx && prevEx.exercise === m.name) prevEx.sets.push(...sets);
-    else exercises.push({ exercise: m.name, sets });
+    const prior = blocks.find((b) => b.name === m.name)?.sets ?? existing(m.name);
+    touch({ name: m.name, phrase: words.slice(m.start, m.end).join(" "), sets: interpretBlock(toks, unit, m.name, issues, prior) });
   });
+  return { blocks, issues };
+}
 
+function qualityIssues(exercises: Exercise[], issues: string[], allowEmpty: boolean) {
   for (const ex of exercises) {
-    if (!ex.sets.length) issues.push(`${ex.exercise}: no sets`);
+    if (!ex.sets.length && !allowEmpty) issues.push(`${ex.exercise}: no sets`);
     if (ex.sets.some((s) => s.reps == null)) issues.push(`${ex.exercise}: missing reps`);
     if (!isBodyweight(ex.exercise) && ex.sets.some((s) => s.weight_kg == null)) issues.push(`${ex.exercise}: missing weight`);
     if (ex.sets.some((s) => (s.reps ?? 0) > 100 || (s.weight_kg ?? 0) > 500)) issues.push(`${ex.exercise}: implausible numbers`);
   }
+}
+
+/** One-shot parse of a whole workout description. */
+export function parseWorkoutRules(text: string, unit: Unit = "kg"): RuleParseResult {
+  const { blocks, issues } = parseCore(text, unit, null, null);
+  const exercises = blocks.map((b) => ({ exercise: b.name, sets: b.sets }));
+  qualityIssues(exercises, issues, false);
   return {
     workout: { exercises: exercises.filter((e) => e.sets.length) },
     confidence: issues.length ? "low" : "high",
     issues,
   };
+}
+
+export interface SessionUpdate {
+  /** The full, updated exercise list (order preserved, new ones appended). */
+  exercises: Exercise[];
+  /** Exercise that new numbers will go to next. */
+  current: string | null;
+  /** What changed, for feedback ("Started Bench Press", "+3 sets on Squat"). */
+  changes: { exercise: string; created: boolean; added: number; phrase: string }[];
+  confidence: "high" | "low";
+  issues: string[];
+}
+
+/**
+ * Add an utterance to a live session. Never removes what's there:
+ * "bench" → starts an empty Bench card; "80 for 8" → adds to the current lift;
+ * "same again" / "last one to failure" → edit the current lift's last set.
+ */
+export function parseIntoSession(
+  text: string,
+  session: Exercise[],
+  current: string | null,
+  unit: Unit = "kg"
+): SessionUpdate {
+  const { blocks, issues } = parseCore(text, unit, session, current);
+  const exercises = session.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s })) }));
+  const changes: SessionUpdate["changes"] = [];
+  let nextCurrent = current;
+  for (const b of blocks) {
+    const idx = exercises.findIndex((e) => e.exercise === b.name);
+    const before = idx >= 0 ? exercises[idx].sets.length : 0;
+    if (idx >= 0) exercises[idx] = { exercise: b.name, sets: b.sets };
+    else exercises.push({ exercise: b.name, sets: b.sets });
+    changes.push({ exercise: b.name, created: idx < 0, added: b.sets.length - before, phrase: b.phrase });
+    nextCurrent = b.name;
+  }
+  qualityIssues(blocks.map((b) => ({ exercise: b.name, sets: b.sets })), issues, true);
+  return { exercises, current: nextCurrent, changes, confidence: issues.length ? "low" : "high", issues };
 }

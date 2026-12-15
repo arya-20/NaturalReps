@@ -159,6 +159,7 @@ export default function HomeScreen({
                     <p className="mb-2.5 text-[12.5px] text-muted">
                       {w.exercises.length} {w.exercises.length === 1 ? "exercise" : "exercises"} ·{" "}
                       {sessionSetCount(w)} sets · {fmt(conv(sessionVolumeKg(w)))} {unit}
+                      {w.duration_s ? ` · ${Math.max(1, Math.round(w.duration_s / 60))} min` : ""}
                     </p>
                     {!open && (
                       <div className="flex flex-wrap gap-1.5">

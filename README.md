@@ -6,16 +6,17 @@
 
 **Log lifts the way you talk.**
 
-Describe your session in plain English, or say it out loud. AI turns it into clean sets, reps and progress.
+Say it or type it between sets — _"bench 80 for 8"_, _"same again"_ — and it's logged.
+Understood on your phone: instant, free, and works offline.
 
 [**Live app →**](https://natural-reps.vercel.app)
 
 ![Next.js](https://img.shields.io/badge/Next.js_16-000?logo=nextdotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?logo=tailwindcss&logoColor=white)
-![OpenAI](https://img.shields.io/badge/OpenAI-412991?logo=openai&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-DD2C00?logo=firebase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000?logo=vercel&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-900%2B_passing-c8ff2e)
 
 <img src="docs/screenshot.png" alt="NaturalReps: sign in, home, log and progress screens" />
 
@@ -23,37 +24,52 @@ Describe your session in plain English, or say it out loud. AI turns it into cle
 
 ---
 
-## How it works
+## Why
 
-> _"4 sets of lat pulldown, warm up 50kg for 10, then 60, 65 and 70 all for 8, last one to failure"_
+Most trackers make you search exercise lists and tap through menus between every set. NaturalReps gets out of the way: tap **+**, the timer starts, and you just talk.
 
-| Set | kg | Reps | |
-|:---:|:---:|:---:|:---|
-| W | 50 | 10 | Warm-up |
-| 1 | 60 | 8 | |
-| 2 | 65 | 8 | |
-| 3 | 70 | 8 | Failure |
+## A live session
 
-No dropdowns, no tapping through exercise lists. Review, tweak, save.
+| You say | What happens |
+|---|---|
+| _"bench"_ | Bench Press card appears, ready for numbers |
+| _"warm up 60 for 10"_ | W · 60 kg × 10 |
+| _"80 for 8, 8 and 6"_ | 3 working sets at 80 kg |
+| _"last one to failure"_ | marks set 3 as failure |
+| _"incline db 30s for 10 10 8"_ | new card, 3 sets |
+| _"same again"_ | repeats the last set |
+
+Everything adds to the session — nothing is replaced. Session timer, rest timer, undo, and the session survives closing the app.
 
 ## Features
 
 **Logging**
-- **Natural language → structured data.** Exercises, weight, reps, warm-up and to-failure flags via OpenAI structured output.
-- **Voice input.** Dictate with the Web Speech API; it feeds the same parser.
-- **Consistent names.** A curated catalogue (~70 lifts + aliases) and server-side canonicalisation, so "bench", "flat bench" and "BB bench" are one lift.
-- **Review before saving.** Edit any set, toggle warm-up / failure, add or remove sets.
+- **On-device language parser.** No server, no network: exercises, weights, reps, sets, warm-ups and failure from typed or spoken gym-speak (`3x8 at 80`, `100 for 5, 5 and 4`, `two plates`, `thirty twos`, lb → kg).
+- **Forgiving matching.** ~115 lifts with slang and abbreviations (`rdl`, `ohp`, `skulls`), typo-tolerant and sound-alike matching for speech mis-hearings (`squad` → Squat, `lateral race` → Lateral Raise).
+- **Learns from you.** Rename a card once and your phrase maps there next time; add your own custom exercises.
+- **Voice input** via the Web Speech API; the screen stays awake during a session.
 
 **Insights**
-- **This week at a glance.** Training-day strip, weekly volume vs last week, week streak.
-- **Auto-named sessions.** e.g. _Pull · Back & Biceps_, from the muscles you trained.
-- **PR detection.** Sessions that beat a previous estimated 1RM get a badge.
-- **Progress charts.** Estimated 1RM (Epley) or volume per lift, over 1M / 3M / 1Y / All.
-- **Personal bests** and **kg / lb** (stored in kg, shown in your unit).
+- This week at a glance: training days, weekly volume vs last week, week streak.
+- Auto-named sessions (_Pull · Back & Biceps_) and PR badges.
+- Estimated 1RM (Epley) or volume per lift over 1M / 3M / 1Y / All, plus personal bests.
 
 **Platform**
-- **Accounts + sync.** Firebase Auth (Google or email) with per-user Firestore storage; IndexedDB fallback when signed out.
-- **Installable.** Add to Home Screen for a full-screen, app-like experience on iOS and Android.
+- **Offline-first.** Parsing runs on the device; Firestore keeps an on-device cache and syncs when there's signal.
+- Firebase Auth (Google or email) with per-user storage; IndexedDB when signed out.
+- Installable: Add to Home Screen for a full-screen, app-like experience.
+
+## How the parser works
+
+Gym talk is a small, predictable language, so a hand-built grammar is fast, free and gives the same answer every time.
+
+1. **Clean** — normalise text, turn number words into numbers.
+2. **Find lifts** — longest alias match → learned phrase → typo-tolerant (edit distance) → sound-alike (simplified Metaphone).
+3. **Tag** — `kg`, `for`, `x`, `sets`, `warm up`, `failure`, `same again`, `then`…
+4. **Apply patterns** — `3x8` = sets × reps, `100x5` = weight × reps, `60, 65, 70 … all 8 reps` fills the gaps.
+5. **Self-check** — anything guessed is flagged so the app asks you to glance at it.
+
+A full parse takes ~0.2 ms. See [`src/lib/ruleParser.ts`](src/lib/ruleParser.ts).
 
 ## Tech stack
 
@@ -61,28 +77,11 @@ No dropdowns, no tapping through exercise lists. Review, tweak, save.
 |---|---|
 | Framework | Next.js 16 (App Router), React 19, TypeScript |
 | Styling | Tailwind CSS v4, Geist + Geist Mono |
-| AI | OpenAI `gpt-4o-mini`, JSON-schema structured output |
-| Data | Firebase Auth, Cloud Firestore, IndexedDB |
+| Parsing | Custom rule-based parser + phonetic/fuzzy matching (no dependencies) |
+| Data | Firebase Auth, Cloud Firestore (persistent offline cache), IndexedDB |
 | Charts | Recharts |
+| Tests | Node's built-in test runner, 900+ cases |
 | Hosting | Vercel (auto-deploy on push to `main`) |
-
-## Architecture
-
-```
-Client (Next.js PWA)
-  │  text / voice
-  ▼
-/api/parse  ── rate-limit · validate · canonicalise ──►  OpenAI (structured JSON)
-  │
-  ▼
-Editable workout ──► Firestore  users/{uid}/workouts/{id}   (signed in)
-                 └─► IndexedDB                              (signed out)
-                          │
-                          ▼
-              Home stats · PRs · Progress charts
-```
-
-The OpenAI key exists only server-side. Firestore rules restrict each user to their own documents.
 
 ## Getting started
 
@@ -90,45 +89,41 @@ The OpenAI key exists only server-side. Firestore rules restrict each user to th
 git clone https://github.com/arya-20/NaturalReps.git
 cd NaturalReps
 npm install
-cp .env.example .env.local   # fill in OpenAI + Firebase values
+cp .env.example .env.local   # Firebase web config
 npm run dev                  # http://localhost:3000
+npm test                     # parser + session test suites
 ```
 
-You'll need:
-- An [OpenAI API key](https://platform.openai.com/api-keys) with a little credit (a fraction of a cent per log).
-- A [Firebase](https://console.firebase.google.com) project with **Email/Password** and **Google** sign-in enabled, a Firestore database, and the rules from [`firestore.rules`](firestore.rules) published. Add your domain under *Authentication → Settings → Authorized domains*.
+You'll need a [Firebase](https://console.firebase.google.com) project with **Email/Password** and **Google** sign-in enabled, a Firestore database, and the rules from [`firestore.rules`](firestore.rules) published. Add your domain under *Authentication → Settings → Authorized domains*.
 
 ## Project structure
 
 ```
 src/
-  app/
-    page.tsx            # tab shell: Home · Log · Progress
-    layout.tsx          # fonts, providers, phone-width frame
-    globals.css         # design tokens ("Volt" theme)
-    api/parse/route.ts  # OpenAI parse endpoint
-  components/           # screens, nav, workout table, charts, icons
+  app/page.tsx            # tabs + live session wiring
+  components/             # SessionScreen, ExercisePicker, Home, Progress, nav…
   lib/
-    stats.ts            # week summary, streaks, PRs, session names, series
-    exercises.ts        # canonical catalogue + aliases
-    auth.tsx · firestore.ts · storage.ts · useStorage.ts
+    ruleParser.ts         # on-device parser (one-shot + live session)
+    exercises.ts          # catalogue, aliases, fuzzy + sound-alike matching
+    userVocab.ts          # custom exercises + learned phrases
+    session.ts            # live session state (persisted, undo)
+    stats.ts              # streaks, PRs, session names, series
+test/                     # 900+ parser and session cases
 ```
 
-## Security
+## Improving accuracy
 
-- Per-IP rate limiting (10 req/min), in memory per serverless instance. Use a shared store such as Upstash Redis for production scale.
-- Input is validated and capped at 800 characters before it reaches the model.
-- Global security headers: HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`.
+Add new slang to `aliases` in [`src/lib/exercises.ts`](src/lib/exercises.ts), add a case to [`test/ruleParser.test.ts`](test/ruleParser.test.ts), run `npm test`.
 
 ## Roadmap
 
-- [ ] Native iOS app via Capacitor, with Apple Health integration
+- [ ] Nutrition: protein + water first, quick-add, no photos
+- [ ] Friends feed
+- [ ] Native iOS via Capacitor (on-device speech with exercise hints, Apple Health)
 - [ ] Edit saved sessions
-- [ ] Rest timer and routine builder
-- [ ] Shared rate limiting (Upstash Redis)
 
 ---
 
 <div align="center">
-<sub>Built by <a href="https://github.com/arya-20">Arya Gurjar</a> as a portfolio project.</sub>
+<sub>Built by <a href="https://github.com/arya-20">Arya Gurjar</a>.</sub>
 </div>
