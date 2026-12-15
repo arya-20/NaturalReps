@@ -101,7 +101,7 @@ export interface WeekSummary {
   days: { date: Date; trained: boolean; volumeKg: number; isToday: boolean }[];
   volumeKg: number;
   sessions: number;
-  /** % change vs last week's total volume, or null if no data last week. */
+  /** % change vs last week at the same point in the week, or null if no data then. */
   changePct: number | null;
   /** Consecutive weeks (ending this week, or last week if none yet) with ≥1 session. */
   weekStreak: number;
@@ -140,7 +140,7 @@ export function weekSummary(history: WorkoutEntry[], now = new Date()): WeekSumm
     if (t >= start) {
       volumeKg += sessionVolumeKg(w);
       sessions++;
-    } else if (t >= lastStart) {
+    } else if (t >= lastStart && t.getTime() <= now.getTime() - 7 * DAY_MS) {
       lastWeekKg += sessionVolumeKg(w);
     }
   }

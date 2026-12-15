@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { WorkoutEntry } from "@/lib/types";
 import { displayWeight } from "@/lib/units";
@@ -22,8 +22,20 @@ const METRICS = [
 ] as const;
 type Metric = (typeof METRICS)[number]["id"];
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(cb: () => void) {
+  const mq = window.matchMedia(REDUCED_MOTION);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
 export default function ProgressCharts({ entries }: { entries: WorkoutEntry[] }) {
   const { unit } = useSettings();
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => false
+  );
 
   // exercises ordered by how often they're trained
   const exercises = useMemo(() => {
@@ -140,6 +152,7 @@ export default function ProgressCharts({ entries }: { entries: WorkoutEntry[] })
                 strokeWidth={2.5}
                 fill="url(#accentFill)"
                 dot={false}
+                isAnimationActive={!reducedMotion}
                 activeDot={{ r: 5, fill: "#c8ff2e", stroke: "#141416", strokeWidth: 3 }}
               />
             </AreaChart>

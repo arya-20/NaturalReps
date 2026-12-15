@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   description:
     "Log your workouts in plain English or by voice. AI turns it into clean, structured training data.",
   manifest: "/manifest.json",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "NaturalReps" },
 };
 

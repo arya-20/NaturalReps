@@ -1,4 +1,4 @@
-# NaturalReps — Master Services & Locations
+# NaturalReps — Services & Locations
 
 Everything this app uses and where to find it.
 
@@ -14,21 +14,21 @@ Everything this app uses and where to find it.
 | Secret | Stored where |
 |---|---|
 | `OPENAI_API_KEY` (production) | Vercel → Project → Settings → Environment Variables |
-| `OPENAI_API_KEY` (local dev) | `portfolio/gym-ai/.env.local` (git-ignored) |
-| Firebase web config (to come) | `.env.local` + Vercel env vars (public config; secured by Firestore rules) |
+| `NEXT_PUBLIC_FIREBASE_*` (production) | Vercel → Environment Variables |
+| Local dev (all of the above) | `.env.local` (git-ignored; template in `.env.example`) |
 
 ## Code / files
 | Item | Location |
 |---|---|
-| Local project folder | `~/Library/CloudStorage/OneDrive-BTPlc/Desktop/portfolio/gym-ai` |
-| Background image (app) | `portfolio/gym-ai/public/statue.png` |
-| Context doc | `portfolio/gym-ai/PROJECT_CONTEXT.md` |
-| This file | `portfolio/gym-ai/SERVICES.md` |
+| Local project folder | `~/local-projects/personal/NaturalReps` (outside OneDrive) |
+| Context doc | `PROJECT_CONTEXT.md` |
+| README hero image | `docs/screenshot.png` |
+| App icons | `public/icon.svg`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png` |
 
 ## Workflow
-- Edit code locally → `git push` to `main` → **Vercel auto-deploys**.
-- Local dev: `npm run dev` in `portfolio/gym-ai` → http://localhost:3000
-- Visual check: headless Microsoft Edge (`/Applications/Microsoft Edge.app`).
+- Edit locally → `git push` to `main` → **Vercel auto-deploys**.
+- Local dev: `npm run dev` → http://localhost:3000
+- Visual check: headless Microsoft Edge (`/Applications/Microsoft Edge.app`). Minimum window width is ~500px, so app screens render at the 430px frame.
 
 ## Tech stack (plain)
-TypeScript · Next.js (App Router) · Tailwind CSS · OpenAI · Recharts · IndexedDB · (soon) Firebase Auth + Firestore · hosted on Vercel · code on GitHub.
+TypeScript · Next.js 16 · Tailwind CSS v4 · OpenAI · Firebase Auth + Firestore · IndexedDB · Recharts · Vercel · GitHub.
