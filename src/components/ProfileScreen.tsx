@@ -6,6 +6,7 @@ import { useSettings } from "@/lib/settings";
 import { displayWeight } from "@/lib/units";
 import { personalBests } from "@/lib/stats";
 import ProgressCharts, { Segmented } from "@/components/ProgressCharts";
+import NutritionHistory from "@/components/NutritionHistory";
 import { CloseIcon, SettingsIcon } from "@/components/icons";
 import { useAuth } from "@/lib/auth";
 
@@ -20,13 +21,15 @@ export default function ProfileScreen({
 }) {
   const { unit } = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [view, setView] = useState<"Training" | "Nutrition">("Training");
+  const [showAllBests, setShowAllBests] = useState(false);
 
   const totalSets = history.reduce(
     (acc, w) => acc + w.exercises.reduce((a, e) => a + e.sets.length, 0),
     0
   );
   const uniqueExercises = new Set(history.flatMap((w) => w.exercises.map((e) => e.exercise))).size;
-  const bests = useMemo(() => personalBests(history).slice(0, 6), [history]);
+  const bests = useMemo(() => personalBests(history), [history]);
 
   return (
     <div>
@@ -41,34 +44,56 @@ export default function ProfileScreen({
         </button>
       </div>
 
-      <div className="mb-3.5 grid grid-cols-3 gap-2">
-        <Stat label="Sessions" value={history.length} />
-        <Stat label="Sets" value={totalSets} />
-        <Stat label="Lifts" value={uniqueExercises} />
+      <div className="mb-4 grid grid-cols-2 rounded-2xl border border-line bg-surface p-1" role="tablist">
+        {(["Training", "Nutrition"] as const).map((v) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => setView(v)}
+            className={`h-10 rounded-xl text-sm font-semibold transition-colors ${view === v ? "bg-text text-bg" : "text-muted"}`}
+          >
+            {v}
+          </button>
+        ))}
       </div>
 
-      <ProgressCharts entries={history} />
-
-      {bests.length > 0 && (
+      {view === "Training" ? (
         <>
-          <div className="mb-3 mt-7 flex items-baseline justify-between">
-            <h2 className="text-[17px] font-semibold">Personal bests</h2>
-            <span className="text-[13px] text-muted">{unit}</span>
-          </div>
-          <ul className="card">
-            {bests.map((b, i) => (
-              <li
-                key={b.exercise}
-                className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-line" : ""}`}
-              >
-                <span className="truncate text-[15px] font-medium">{b.exercise}</span>
-                <span className="flex-none font-mono text-[15px]">
-                  {displayWeight(b.weightKg, unit)} × {b.reps}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <p className="mb-3 text-[13px] text-muted">
+            {history.length} sessions · {totalSets} sets · {uniqueExercises} lifts
+          </p>
+          <ProgressCharts entries={history} />
+
+          {bests.length > 0 && (
+            <>
+              <div className="mb-3 mt-7 flex items-baseline justify-between">
+                <h2 className="text-[17px] font-semibold">Personal bests</h2>
+                <span className="text-[13px] text-muted">{unit}</span>
+              </div>
+              <ul className="card">
+                {(showAllBests ? bests : bests.slice(0, 4)).map((b, i) => (
+                  <li
+                    key={b.exercise}
+                    className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-line" : ""}`}
+                  >
+                    <span className="truncate text-[15px]">{b.exercise}</span>
+                    <span className="flex-none font-mono text-[15px]">
+                      {displayWeight(b.weightKg, unit)} × {b.reps}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {bests.length > 4 && (
+                <button onClick={() => setShowAllBests((x) => !x)} className="mt-2 w-full py-2 text-center text-[13px] font-semibold text-muted">
+                  {showAllBests ? "Show less" : `Show all ${bests.length}`}
+                </button>
+              )}
+            </>
+          )}
         </>
+      ) : (
+        <NutritionHistory />
       )}
 
       {settingsOpen && (
@@ -78,14 +103,6 @@ export default function ProfileScreen({
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="card p-3.5">
-      <b className="display mb-1.5 block text-[30px] leading-none">{value}</b>
-      <span className="eyebrow">{label}</span>
-    </div>
-  );
-}
 
 function SettingsSheet({
   email,

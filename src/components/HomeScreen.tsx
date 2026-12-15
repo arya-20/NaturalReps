@@ -14,6 +14,7 @@ import {
 } from "@/lib/stats";
 import WorkoutView from "@/components/WorkoutView";
 import { TrashIcon } from "@/components/icons";
+import EditWorkoutSheet from "@/components/EditWorkoutSheet";
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -35,12 +36,13 @@ export default function HomeScreen({
 }: {
   history: WorkoutEntry[];
   onChanged: () => void;
-  storage: { remove: (id: string) => Promise<void> };
+  storage: { remove: (id: string) => Promise<void>; save: (w: WorkoutEntry) => Promise<void> };
   name?: string;
   initials: string;
 }) {
   const { unit } = useSettings();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<WorkoutEntry | null>(null);
   const now = useMemo(() => new Date(), []);
   const week = useMemo(() => weekSummary(history, now), [history, now]);
   const prIds = useMemo(() => prSessionIds(history), [history]);
@@ -182,12 +184,17 @@ export default function HomeScreen({
                       <span className="text-xs text-muted">
                         {d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
                       </span>
-                      <button
-                        onClick={() => handleDelete(w.id)}
-                        className="flex items-center gap-1.5 text-xs font-medium text-muted hover:text-fail"
-                      >
-                        <TrashIcon className="h-3.5 w-3.5" /> Delete
-                      </button>
+                      <div className="flex items-center gap-4">
+                        <button onClick={() => setEditing(w)} className="text-xs font-semibold text-accent">
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDelete(w.id)}
+                          className="flex items-center gap-1.5 text-xs font-medium text-muted hover:text-fail"
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -195,6 +202,16 @@ export default function HomeScreen({
             );
           })}
         </ul>
+      )}
+      {editing && (
+        <EditWorkoutSheet
+          workout={editing}
+          onClose={() => setEditing(null)}
+          onSave={async (next) => {
+            await storage.save(next);
+            onChanged();
+          }}
+        />
       )}
     </div>
   );

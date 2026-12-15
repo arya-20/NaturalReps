@@ -66,6 +66,10 @@ users/{uid}/workouts/{id}     WorkoutEntry { id, created_at, raw_text, duration_
                                 exercises: [{ exercise, sets: [{ weight_kg, reps, warmup, to_failure }] }] }
 users/{uid}/nutrition/{date}  { date: "YYYY-MM-DD", entries: [{ id, at, label?, protein_g, carbs_g, fibre_g, kcal, water_ml }] }
 users/{uid}/meta/nutrition    { goals, usuals, extras }
+users/{uid}/shared/{id}       workout copy without notes — readable by accepted friends
+profiles/{uid}                { username, display_name, share, created_at }
+usernames/{name}              { uid }
+friendships/{uidA_uidB}       { members (sorted), requester, status: pending|accepted, created_at }
 ```
 Rules (`firestore.rules`): owner-only access, field whitelists and size limits. **Publish them in the Firebase console after every change.**
 Weights always stored in **kg**; display converts to the chosen unit.
@@ -78,7 +82,7 @@ Weights always stored in **kg**; display converts to the chosen unit.
 ## Next steps (to-do list, updated 15 Dec 2026)
 
 ### Do first (console steps, ~10 min)
-1. **Publish `firestore.rules`** — Firebase console → Firestore → Rules → paste file → Publish. Needed for nutrition sync + verified-email write rule.
+1. **Publish `firestore.rules`** — Firebase console → Firestore → Rules → paste file → Publish. Needed for nutrition, Friends and the verified-email write rule.
 2. **Test on phone**: one live workout + one water entry → check Firestore Data tab under `users/<uid>`.
 3. **Revoke old OpenAI key** (platform.openai.com/api-keys) and delete `OPENAI_API_KEY` from Vercel.
 4. **App Check** — Firebase console → App Check → register web app with reCAPTCHA Enterprise → copy site key → Vercel env `NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_KEY` → redeploy → watch metrics a few days → then click **Enforce** for Firestore + Auth.
@@ -86,11 +90,15 @@ Weights always stored in **kg**; display converts to the chosen unit.
 6. Check Auth → Templates: verification + password-reset email sender name looks right.
 
 ### Build next
-1. **Progress page redesign** — less cluttered: one clean chart, fewer cards; add **nutrition history** (daily protein + water vs goal over 7/30 days, e.g. bars with goal line, days-hit-goal count).
-2. **Friends tab** — usernames/invite links, feed of friends' sessions (title, volume, PRs), opt-in sharing; needs new Firestore rules.
-3. **Edit saved workouts** (currently only during a live session).
-4. **Native iOS via Capacitor** — needs Xcode; Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
+1. **Test Friends end-to-end** with a second account (request → accept → shared workout appears in feed). Check rules in Firebase console → Rules Playground.
+2. Friends extras: PR badges in feed, reactions, back-fill older workouts when sharing is first turned on.
+3. **Native iOS via Capacitor** — needs Xcode; Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
 5. Fix old lint error in `src/lib/settings.tsx` (setState in effect).
+
+### Done (15 Dec 2026, late)
+- Progress redesign: Training | Nutrition tabs, one clean chart, compact stats, PBs collapsed; nutrition history (7D/30D bars vs goal line, goal-hit count, averages).
+- Friends tab: usernames, requests (accept/decline), invite links (`/?add=username`), feed of friends' shared workouts, sharing toggle (notes never shared).
+- Edit saved workouts (Home → expand → Edit).
 
 ### Done this session (15 Dec 2026)
 - Volt redesign, pro README, iOS home-screen icons.

@@ -53,10 +53,15 @@ Everything adds to the session — nothing is replaced. Session timer, rest time
 - Protein and water front and centre; carbs, fibre and calories optional.
 - One-tap quick-adds (+25 g, +500 ml) and your own saved buttons (e.g. "Protein shake"). No photos, no barcodes.
 
+**Friends**
+- Add friends by username or invite link; see each other's workouts in a feed. Sharing is a toggle and notes are never shared.
+
 **Insights**
 - This week at a glance: training days, weekly volume vs last week, week streak.
 - Auto-named sessions (_Pull · Back & Biceps_) and PR badges.
 - Estimated 1RM (Epley) or volume per lift over 1M / 3M / 1Y / All, plus personal bests.
+- Nutrition history: daily protein and water against your goal, with goal-hit counts.
+- Edit any saved workout.
 
 **Platform**
 - **Offline-first.** Parsing runs on the device; Firestore keeps an on-device cache and syncs when there's signal.
@@ -122,9 +127,7 @@ Add new slang to `aliases` in [`src/lib/exercises.ts`](src/lib/exercises.ts), ad
 
 ## Roadmap
 
-- [ ] Friends feed
 - [ ] Native iOS via Capacitor (on-device speech with exercise hints, Apple Health)
-- [ ] Edit saved sessions
 
 ---
 

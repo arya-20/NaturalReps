@@ -91,21 +91,14 @@ export default function ProgressCharts({ entries }: { entries: WorkoutEntry[] })
             ))}
           </select>
         </label>
-        <Segmented options={RANGES.map((r) => r.id)} value={range} onChange={setRange} />
+        <Segmented
+          options={["1RM", "Volume"] as const}
+          value={metric === "e1rm" ? "1RM" : "Volume"}
+          onChange={(v) => setMetric(v === "1RM" ? "e1rm" : "volume")}
+        />
       </div>
 
-      <div className="mt-4 flex gap-3">
-        {METRICS.map((m) => (
-          <button
-            key={m.id}
-            onClick={() => setMetric(m.id)}
-            className={`eyebrow transition-colors ${metric === m.id ? "!text-text" : "hover:!text-text/80"}`}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-
+      <p className="eyebrow mt-5">{label}</p>
       <div className="mt-1 flex items-baseline gap-2.5">
         <span className="display text-[44px] leading-none">
           {metric === "volume" ? Math.round(latest).toLocaleString("en-GB") : latest}
@@ -124,7 +117,7 @@ export default function ProgressCharts({ entries }: { entries: WorkoutEntry[] })
           {data.length === 0 ? "No working sets in this range." : "Log this lift again to see a trend."}
         </p>
       ) : (
-        <div className="-mx-1 mt-3 h-36" aria-label={`${label} chart`}>
+        <div className="-mx-1 mt-4 h-44" aria-label={`${label} chart`}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 6 }}>
               <defs>
@@ -159,6 +152,15 @@ export default function ProgressCharts({ entries }: { entries: WorkoutEntry[] })
           </ResponsiveContainer>
         </div>
       )}
+      {data.length >= 2 && (
+        <div className="mt-1 flex justify-between font-mono text-[11px] text-muted">
+          <span>{new Date(data[0].date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+          <span>{new Date(data[data.length - 1].date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+        </div>
+      )}
+      <div className="mt-4 flex justify-center">
+        <Segmented options={RANGES.map((r) => r.id)} value={range} onChange={setRange} />
+      </div>
     </section>
   );
 }

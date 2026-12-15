@@ -12,6 +12,7 @@ import { useSettings } from "@/lib/settings";
 import { loadUserVocab } from "@/lib/userVocab";
 import ProfileScreen from "@/components/ProfileScreen";
 import NutritionScreen from "@/components/NutritionScreen";
+import FriendsScreen from "@/components/FriendsScreen";
 import AuthScreen from "@/components/AuthScreen";
 import VerifyEmailScreen from "@/components/VerifyEmailScreen";
 
@@ -30,7 +31,14 @@ export default function Home() {
   const { unit } = useSettings();
   loadUserVocab();
   const live = useActiveSession(unit);
-  const [tab, setTab] = useState<Tab>(() => (live.session ? "post" : "home"));
+  // invite links: /?add=username opens Friends with the name filled in
+  const [inviteFrom] = useState(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("add")
+  );
+  const [tab, setTab] = useState<Tab>(() => (live.session ? "post" : inviteFrom ? "friends" : "home"));
+  useEffect(() => {
+    if (inviteFrom) window.history.replaceState(null, "", "/");
+  }, [inviteFrom]);
   const [history, setHistory] = useState<WorkoutEntry[]>([]);
 
   const refresh = useCallback(() => {
@@ -83,6 +91,7 @@ export default function Home() {
           />
         )}
         {tab === "nutrition" && <NutritionScreen />}
+        {tab === "friends" && <FriendsScreen initialAdd={inviteFrom} />}
         {tab === "profile" && (
           <ProfileScreen history={history} email={user.email} onSignOut={() => signOut()} />
         )}

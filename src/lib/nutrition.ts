@@ -6,7 +6,7 @@
 //   users/{uid}/meta/nutrition          { goals, usuals, extras }
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
+import { arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { db } from "./firebase";
 import { useAuth } from "./auth";
 import { dayKey } from "./stats";
@@ -139,4 +139,71 @@ export function useNutrition(date: Date) {
   );
 
   return { entries, totals, meta, add, remove, saveMeta, error };
+}
+
+export interface DayTotals {
+  date: string; // YYYY-MM-DD
+  protein_g: number;
+  carbs_g: number;
+  fibre_g: number;
+  kcal: number;
+  water_ml: number;
+  logged: boolean;
+}
+
+function sum(entries: NutritionEntry[]): Omit<DayTotals, "date" | "logged"> {
+  return entries.reduce(
+    (t, e) => ({
+      protein_g: t.protein_g + (e.protein_g || 0),
+      carbs_g: t.carbs_g + (e.carbs_g || 0),
+      fibre_g: t.fibre_g + (e.fibre_g || 0),
+      kcal: t.kcal + (e.kcal || 0),
+      water_ml: t.water_ml + (e.water_ml || 0),
+    }),
+    blankEntry()
+  );
+}
+
+/** Daily totals for the last `days` days (oldest first), plus goals. */
+export function useNutritionHistory(days: number) {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
+  const [byDay, setByDay] = useState<Record<string, NutritionEntry[]>>({});
+  const [meta, setMeta] = useState<NutritionMeta>(DEFAULT_META);
+
+  const keys = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: days }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i))));
+  }, [days]);
+
+  useEffect(() => {
+    if (!uid) {
+      queueMicrotask(() => {
+        setByDay(Object.fromEntries(keys.map((k) => [k, readLocal<NutritionEntry[]>(localDayKey(k), [])])));
+        setMeta({ ...DEFAULT_META, ...readLocal<Partial<NutritionMeta>>(LOCAL_META, {}) });
+      });
+      return;
+    }
+    const q = query(collection(db, "users", uid, "nutrition"), where("date", ">=", keys[0]), where("date", "<=", keys[keys.length - 1]));
+    const unsub = onSnapshot(
+      q,
+      (snap) => setByDay(Object.fromEntries(snap.docs.map((d) => [d.id, (d.data().entries ?? []) as NutritionEntry[]]))),
+      () => {}
+    );
+    const unsubMeta = onSnapshot(
+      doc(db, "users", uid, "meta", "nutrition"),
+      (snap) => setMeta({ ...DEFAULT_META, ...(snap.data() as Partial<NutritionMeta> | undefined) }),
+      () => {}
+    );
+    return () => {
+      unsub();
+      unsubMeta();
+    };
+  }, [uid, keys]);
+
+  const series: DayTotals[] = useMemo(
+    () => keys.map((date) => ({ date, ...sum(byDay[date] ?? []), logged: (byDay[date] ?? []).length > 0 })),
+    [keys, byDay]
+  );
+  return { series, meta };
 }

@@ -1,19 +1,15 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useAuth } from "./auth";
 import { WorkoutEntry } from "./types";
 import { saveWorkout, getWorkouts, deleteWorkout } from "./storage";
-import {
-  saveWorkoutRemote,
-  getWorkoutsRemote,
-  deleteWorkoutRemote,
-} from "./firestore";
+import { saveWorkoutRemote, getWorkoutsRemote, deleteWorkoutRemote } from "./firestore";
+import { shareWorkout, unshareWorkout } from "./social";
 
 /**
- * Unified workout storage. When a user is signed in, reads/writes go to
- * Firestore (per-user). When signed out, they use local IndexedDB so the
- * app still works offline / without an account.
+ * Unified workout storage. Signed in: Firestore (per-user, offline cache), and
+ * a copy goes to the friends feed if sharing is on. Signed out: IndexedDB.
  */
 export function useStorage() {
   const { user } = useAuth();
@@ -21,8 +17,10 @@ export function useStorage() {
 
   const save = useCallback(
     async (entry: WorkoutEntry) => {
-      if (uid) await saveWorkoutRemote(uid, entry);
-      else await saveWorkout(entry);
+      if (uid) {
+        await saveWorkoutRemote(uid, entry);
+        shareWorkout(uid, entry).catch((e) => console.error("Share failed:", e));
+      } else await saveWorkout(entry);
     },
     [uid]
   );
@@ -34,11 +32,14 @@ export function useStorage() {
 
   const remove = useCallback(
     async (id: string) => {
-      if (uid) await deleteWorkoutRemote(uid, id);
-      else await deleteWorkout(id);
+      if (uid) {
+        await deleteWorkoutRemote(uid, id);
+        unshareWorkout(uid, id).catch(() => {});
+      } else await deleteWorkout(id);
     },
     [uid]
   );
 
-  return { save, list, remove, signedIn: !!uid };
+  // Stable object so effects depending on it don't re-run every render.
+  return useMemo(() => ({ save, list, remove, signedIn: !!uid }), [save, list, remove, uid]);
 }

@@ -20,6 +20,7 @@ import {
 } from "firebase/auth";
 import { collection, getDocs, writeBatch, terminate, clearIndexedDbPersistence } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import { deleteSocialData } from "./social";
 
 interface AuthState {
   user: User | null;
@@ -148,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await reauthenticateWithPopup(u, new GoogleAuthProvider());
     }
     const uid = u.uid;
+    await deleteSocialData(uid).catch((e) => console.error("Social cleanup failed:", e));
     await deleteCollection(uid, "workouts");
     await deleteCollection(uid, "nutrition");
     await deleteCollection(uid, "meta");
