@@ -12,9 +12,11 @@ interface Props {
   onChange?: (w: ParsedWorkout) => void;
   /** Wrap each exercise in its own card (used on the log screen). */
   cards?: boolean;
+  /** Small label on the first card, e.g. "Parsed on device". */
+  badge?: string;
 }
 
-export default function WorkoutView({ workout, editable, onChange, cards }: Props) {
+export default function WorkoutView({ workout, editable, onChange, cards, badge }: Props) {
   const { unit } = useSettings();
 
   function update(next: ParsedWorkout) {
@@ -62,7 +64,7 @@ export default function WorkoutView({ workout, editable, onChange, cards }: Prop
             ex={ex}
             unit={unit}
             editable={!!editable}
-            showAiChip={!!cards && i === 0}
+            badge={cards && i === 0 ? badge : undefined}
             onSet={(setIdx, patch) => updateSet(i, setIdx, patch)}
             onRemoveSet={(setIdx) => removeSet(i, setIdx)}
             onAddSet={() => addSet(i)}
@@ -77,7 +79,7 @@ function ExerciseBlock({
   ex,
   unit,
   editable,
-  showAiChip,
+  badge,
   onSet,
   onRemoveSet,
   onAddSet,
@@ -85,7 +87,7 @@ function ExerciseBlock({
   ex: Exercise;
   unit: Unit;
   editable: boolean;
-  showAiChip: boolean;
+  badge?: string;
   onSet: (setIdx: number, patch: Partial<WorkoutSet>) => void;
   onRemoveSet: (setIdx: number) => void;
   onAddSet: () => void;
@@ -102,10 +104,10 @@ function ExerciseBlock({
           <h4 className="truncate text-[16px] font-semibold">{ex.exercise}</h4>
           {muscle !== "Other" && <p className="text-xs text-muted">{muscle}</p>}
         </div>
-        {showAiChip && (
+        {badge && (
           <span className="chip">
             <SparkIcon className="h-3 w-3" strokeWidth={2.2} />
-            AI parsed
+            {badge}
           </span>
         )}
       </div>

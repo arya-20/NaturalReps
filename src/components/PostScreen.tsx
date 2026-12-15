@@ -4,6 +4,8 @@ import { useCallback, useState } from "react";
 import { ParsedWorkout, WorkoutEntry } from "@/lib/types";
 import WorkoutView from "@/components/WorkoutView";
 import { useVoiceInput } from "@/lib/useVoiceInput";
+import { parseWorkoutRules } from "@/lib/ruleParser";
+import { useSettings } from "@/lib/settings";
 import { CheckIcon, CloseIcon, MicIcon, SparkIcon } from "@/components/icons";
 
 const EXAMPLE =
@@ -23,6 +25,9 @@ export default function PostScreen({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [source, setSource] = useState<"device" | "ai">("device");
+  const { unit } = useSettings();
 
   const onVoice = useCallback((t: string) => {
     setText((prev) => (prev ? prev + " " + t : t));
@@ -31,9 +36,23 @@ export default function PostScreen({
 
   async function handleParse() {
     setError("");
+    setNotice("");
     setParsed(null);
     if (!text.trim()) return;
     if (voice.listening) voice.stop();
+
+    // 1. On-device rules: instant, free, works offline.
+    const local = parseWorkoutRules(text, unit);
+    if (local.confidence === "high" || !navigator.onLine) {
+      setParsed(local.workout);
+      setSource("device");
+      if (local.confidence === "low" && local.workout.exercises.length)
+        setNotice("Offline — parsed on device. Check the sets below.");
+      if (!local.workout.exercises.length) setError("Couldn't find an exercise in that. Try naming the lift.");
+      return;
+    }
+
+    // 2. Unsure → ask the AI to double-check; fall back to the device result.
     setLoading(true);
     try {
       const res = await fetch("/api/parse", {
@@ -44,8 +63,13 @@ export default function PostScreen({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong.");
       setParsed(data as ParsedWorkout);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setSource("ai");
+    } catch {
+      if (local.workout.exercises.length) {
+        setParsed(local.workout);
+        setSource("device");
+        setNotice("Parsed on device — some parts were unclear, so check the sets below.");
+      } else setError("Couldn't find an exercise in that. Try naming the lift, e.g. \"bench 3x8 at 80\".");
     } finally {
       setLoading(false);
     }
@@ -132,6 +156,7 @@ export default function PostScreen({
 
       {voice.error && <p className="mt-3 text-xs text-muted">Voice: {voice.error}</p>}
       {error && <p className="mt-4 text-sm text-fail">{error}</p>}
+      {notice && <p className="mt-4 text-sm text-warn">{notice}</p>}
 
       {loading && (
         <div className="card mt-6 animate-pulse p-5">
@@ -149,7 +174,13 @@ export default function PostScreen({
               Couldn&apos;t find any exercises in that. Try adding sets, reps and weights.
             </p>
           ) : (
-            <WorkoutView workout={parsed} editable cards onChange={setParsed} />
+            <WorkoutView
+              workout={parsed}
+              editable
+              cards
+              badge={source === "ai" ? "AI parsed" : "Parsed on device"}
+              onChange={setParsed}
+            />
           )}
         </div>
       )}

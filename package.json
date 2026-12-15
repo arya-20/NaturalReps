@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --experimental-strip-types --no-warnings --import ./test/resolve-ts.mjs --test test/ruleParser.test.ts test/holdout.test.ts"
   },
   "dependencies": {
     "firebase": "^12.19.0",
