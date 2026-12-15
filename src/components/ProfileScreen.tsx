@@ -7,6 +7,7 @@ import { displayWeight } from "@/lib/units";
 import { personalBests } from "@/lib/stats";
 import ProgressCharts, { Segmented } from "@/components/ProgressCharts";
 import { CloseIcon, SettingsIcon } from "@/components/icons";
+import { useAuth } from "@/lib/auth";
 
 export default function ProfileScreen({
   history,
@@ -100,7 +101,7 @@ function SettingsSheet({
     <div className="fixed inset-0 z-50 mx-auto max-w-[430px]" role="dialog" aria-modal="true" aria-label="Settings">
       <button aria-label="Close settings" onClick={onClose} className="absolute inset-0 bg-black/60" />
       <div
-        className="absolute inset-x-0 bottom-0 rounded-t-[28px] border-t border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-3"
+        className="absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-[28px] border-t border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-3"
         style={{ animation: "sheet-in 220ms cubic-bezier(.2,.8,.2,1)" }}
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
@@ -124,9 +125,88 @@ function SettingsSheet({
 
         <button
           onClick={onSignOut}
-          className="mt-4 h-12 w-full rounded-2xl border border-line text-[15px] font-semibold text-fail"
+          className="mt-4 h-12 w-full rounded-2xl border border-line text-[15px] font-semibold"
         >
           Sign out
+        </button>
+        <DeleteAccount />
+      </div>
+    </div>
+  );
+}
+
+function DeleteAccount() {
+  const { user, deleteAccount } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const isPassword = !!user?.providerData.some((p) => p.providerId === "password");
+
+  if (!open)
+    return (
+      <button onClick={() => setOpen(true)} className="mt-2 h-11 w-full text-sm font-semibold text-fail">
+        Delete account
+      </button>
+    );
+
+  async function run() {
+    setBusy(true);
+    setError("");
+    try {
+      await deleteAccount(isPassword ? password : undefined);
+    } catch (e) {
+      const code = (e as { code?: string })?.code ?? "";
+      setError(
+        code === "auth/wrong-password" || code === "auth/invalid-credential"
+          ? "Wrong password."
+          : code === "auth/popup-closed-by-user"
+          ? "Sign-in cancelled."
+          : code === "auth/network-request-failed"
+          ? "You need to be online to delete your account."
+          : "Couldn't delete the account. Try again."
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-fail/30 bg-fail/10 p-4">
+      <p className="text-[15px] font-semibold text-fail">Delete account permanently?</p>
+      <p className="mt-1 text-sm text-muted">
+        This deletes your account, every workout and all nutrition data, from the cloud and this device. It can&apos;t be undone.
+      </p>
+      {isPassword && (
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Your password"
+          aria-label="Password"
+          className="mt-3 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-[15px] outline-none focus:border-fail"
+        />
+      )}
+      <input
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+        placeholder="Type DELETE to confirm"
+        aria-label="Type DELETE to confirm"
+        autoCapitalize="characters"
+        className="mt-2 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-[15px] outline-none focus:border-fail"
+      />
+      {error && <p className="mt-2 text-sm text-fail">{error}</p>}
+      <div className="mt-3 flex gap-2">
+        <button onClick={() => setOpen(false)} disabled={busy} className="h-11 flex-1 rounded-xl border border-line text-sm font-semibold">
+          Cancel
+        </button>
+        <button
+          onClick={run}
+          disabled={busy || confirm.trim() !== "DELETE" || (isPassword && !password)}
+          className="h-11 flex-1 rounded-xl bg-fail text-sm font-semibold text-white disabled:opacity-40"
+        >
+          {busy ? "Deleting…" : "Delete forever"}
         </button>
       </div>
     </div>

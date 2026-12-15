@@ -75,10 +75,29 @@ Weights always stored in **kg**; display converts to the chosen unit.
 2. Firestore → create (europe-west2) → publish `firestore.rules`.
 3. Authentication → Settings → **Authorized domains** → add `natural-reps.vercel.app`.
 
-## Next steps
-- Friends tab: feed of friends' sessions (needs new Firestore rules + usernames/invites).
-- Native iOS via **Capacitor**: Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
-- Edit saved workouts.
+## Next steps (to-do list, updated 15 Dec 2026)
+
+### Do first (console steps, ~10 min)
+1. **Publish `firestore.rules`** — Firebase console → Firestore → Rules → paste file → Publish. Needed for nutrition sync + verified-email write rule.
+2. **Test on phone**: one live workout + one water entry → check Firestore Data tab under `users/<uid>`.
+3. **Revoke old OpenAI key** (platform.openai.com/api-keys) and delete `OPENAI_API_KEY` from Vercel.
+4. **App Check** — Firebase console → App Check → register web app with reCAPTCHA Enterprise → copy site key → Vercel env `NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_KEY` → redeploy → watch metrics a few days → then click **Enforce** for Firestore + Auth.
+5. **Budget alert** — check Firebase plan (Usage & billing). Spark (free) = can't be charged. If Blaze: Google Cloud console → Billing → Budgets & alerts → £5 budget with email alerts.
+6. Check Auth → Templates: verification + password-reset email sender name looks right.
+
+### Build next
+1. **Progress page redesign** — less cluttered: one clean chart, fewer cards; add **nutrition history** (daily protein + water vs goal over 7/30 days, e.g. bars with goal line, days-hit-goal count).
+2. **Friends tab** — usernames/invite links, feed of friends' sessions (title, volume, PRs), opt-in sharing; needs new Firestore rules.
+3. **Edit saved workouts** (currently only during a live session).
+4. **Native iOS via Capacitor** — needs Xcode; Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
+5. Fix old lint error in `src/lib/settings.tsx` (setState in effect).
+
+### Done this session (15 Dec 2026)
+- Volt redesign, pro README, iOS home-screen icons.
+- OpenAI removed; on-device parser (908 tests) with fuzzy + sound-alike matching, learned phrases, custom exercises.
+- Live sessions (timer, rest timer, continuous log, undo, name + notes on finish).
+- Exercise picker by muscle group; Nutrition tab; Firestore offline cache.
+- Security: email verification gate, forgot password, delete account (cloud + device data), App Check code (inactive until key set), stricter rules (owner-only, field whitelist, size limits, verified-email writes).
 
 ## Known caveats
 - Web voice input depends on the browser (Safari/Chrome OK); hidden if unsupported.

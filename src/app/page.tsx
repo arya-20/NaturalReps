@@ -13,6 +13,7 @@ import { loadUserVocab } from "@/lib/userVocab";
 import ProfileScreen from "@/components/ProfileScreen";
 import NutritionScreen from "@/components/NutritionScreen";
 import AuthScreen from "@/components/AuthScreen";
+import VerifyEmailScreen from "@/components/VerifyEmailScreen";
 
 /** First name (from display name or email) and initials for the greeting/avatar. */
 function identity(displayName?: string | null, email?: string | null) {
@@ -24,7 +25,7 @@ function identity(displayName?: string | null, email?: string | null) {
 }
 
 export default function Home() {
-  const { user, loading, signOut } = useAuth();
+  const { user, loading, signOut, needsVerification } = useAuth();
   const storage = useStorage();
   const { unit } = useSettings();
   loadUserVocab();
@@ -54,6 +55,7 @@ export default function Home() {
   }
 
   if (!user) return <AuthScreen />;
+  if (needsVerification) return <VerifyEmailScreen />;
 
   const { first, initials } = identity(user.displayName, user.email);
 

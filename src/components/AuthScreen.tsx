@@ -4,12 +4,31 @@ import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 
 export default function AuthScreen() {
-  const { signInGoogle, signInEmail, signUpEmail } = useAuth();
+  const { signInGoogle, signInEmail, signUpEmail, resetPassword } = useAuth();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState("");
+
+  async function handleReset() {
+    setError("");
+    setInfo("");
+    if (!email.trim()) {
+      setError("Enter your email above, then tap Forgot password.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await resetPassword(email);
+      setInfo("If an account exists for that email, a reset link is on its way.");
+    } catch (err) {
+      setError(friendly(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleEmail(e: React.FormEvent) {
     e.preventDefault();
@@ -115,7 +134,13 @@ export default function AuthScreen() {
           </button>
         </form>
 
+        {mode === "login" && (
+          <button type="button" onClick={handleReset} disabled={busy} className="w-full text-center text-[13px] text-muted hover:text-text">
+            Forgot password?
+          </button>
+        )}
         {error && <p className="text-center text-sm text-fail">{error}</p>}
+        {info && <p className="text-center text-sm text-muted" role="status">{info}</p>}
 
         <button
           onClick={() => {
@@ -145,6 +170,10 @@ function friendly(err: unknown): string {
       return "No account with that email.";
     case "auth/email-already-in-use":
       return "That email is already registered.";
+    case "auth/invalid-email":
+      return "That email address doesn't look right.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Wait a minute and try again.";
     case "auth/weak-password":
       return "Password must be at least 6 characters.";
     case "auth/popup-closed-by-user":
