@@ -4,22 +4,25 @@ import { useCallback, useState } from "react";
 import { ParsedWorkout, WorkoutEntry } from "@/lib/types";
 import WorkoutView from "@/components/WorkoutView";
 import { useVoiceInput } from "@/lib/useVoiceInput";
+import { CheckIcon, CloseIcon, MicIcon, SparkIcon } from "@/components/icons";
 
 const EXAMPLE =
   "4 sets of lat pull down, first set was warm up with 50kg 10 reps, then 3 sets 60, 65 and 70kg, all 8 reps, last one to failure";
 
 export default function PostScreen({
   onSaved,
+  onClose,
   storage,
 }: {
   onSaved: () => void;
+  onClose: () => void;
   storage: { save: (e: WorkoutEntry) => Promise<void> };
 }) {
   const [text, setText] = useState("");
   const [parsed, setParsed] = useState<ParsedWorkout | null>(null);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
 
   const onVoice = useCallback((t: string) => {
     setText((prev) => (prev ? prev + " " + t : t));
@@ -29,8 +32,8 @@ export default function PostScreen({
   async function handleParse() {
     setError("");
     setParsed(null);
-    setSaved(false);
     if (!text.trim()) return;
+    if (voice.listening) voice.stop();
     setLoading(true);
     try {
       const res = await fetch("/api/parse", {
@@ -51,6 +54,7 @@ export default function PostScreen({
   async function handleSave() {
     if (!parsed || parsed.exercises.length === 0) return;
     setError("");
+    setSaving(true);
     const entry: WorkoutEntry = {
       ...parsed,
       id: crypto.randomUUID(),
@@ -59,9 +63,6 @@ export default function PostScreen({
     };
     try {
       await storage.save(entry);
-      setParsed(null);
-      setText("");
-      setSaved(true);
       onSaved();
     } catch (e) {
       const code = (e as { code?: string })?.code;
@@ -70,82 +71,125 @@ export default function PostScreen({
           ? "Couldn't save: Firestore rules not published. Publish firestore.rules in the Firebase console."
           : `Couldn't save your workout${code ? ` (${code})` : ""}. Please try again.`
       );
+    } finally {
+      setSaving(false);
     }
   }
 
-  return (
-    <div>
-      <h2 className="mb-1 text-2xl font-bold">Log a workout</h2>
-      <p className="mb-4 text-sm text-neutral-400">
-        Type or speak it in plain English.
-      </p>
+  const canSave = !!parsed && parsed.exercises.length > 0;
 
-      <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 backdrop-blur">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={4}
-          placeholder={EXAMPLE}
-          className="w-full resize-none rounded-xl border border-neutral-800 bg-neutral-950/80 p-3 text-sm outline-none focus:border-neutral-600"
-        />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+  return (
+    <div className="pb-28">
+      {/* top bar */}
+      <div className="mb-2 flex items-center justify-between">
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface"
+        >
+          <CloseIcon className="h-[18px] w-[18px]" />
+        </button>
+        <p className="eyebrow">New session</p>
+        <span className="h-10 w-10" />
+      </div>
+
+      <h1 className="display mb-4 mt-3 text-[40px] leading-[1.05]">
+        What did you
+        <br />
+        train today?
+      </h1>
+
+      <textarea
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (parsed) setParsed(null);
+        }}
+        rows={4}
+        aria-label="Describe your workout"
+        placeholder="e.g. bench 3×8 at 80kg, then incline dumbbells 30s for 10…"
+        className="w-full resize-none bg-transparent text-[19px] leading-relaxed caret-accent outline-none placeholder:text-muted/60"
+      />
+
+      {!text && (
+        <button onClick={() => setText(EXAMPLE)} className="chip mt-1">
+          <SparkIcon className="h-3 w-3" /> Try an example
+        </button>
+      )}
+
+      {/* listening waveform */}
+      {voice.listening && (
+        <div className="my-5 flex h-10 items-center justify-center gap-1" aria-label="Listening">
+          {Array.from({ length: 12 }, (_, i) => (
+            <span
+              key={i}
+              className="w-1 rounded bg-accent"
+              style={{ animation: `wave 1.1s ease-in-out ${-((i * 0.37) % 1)}s infinite` }}
+            />
+          ))}
+        </div>
+      )}
+
+      {voice.error && <p className="mt-3 text-xs text-muted">Voice: {voice.error}</p>}
+      {error && <p className="mt-4 text-sm text-fail">{error}</p>}
+
+      {loading && (
+        <div className="card mt-6 animate-pulse p-5">
+          <div className="mb-3 h-4 w-1/2 rounded bg-surface-2" />
+          <div className="mb-2 h-3 w-full rounded bg-surface-2" />
+          <div className="mb-2 h-3 w-full rounded bg-surface-2" />
+          <div className="h-3 w-2/3 rounded bg-surface-2" />
+        </div>
+      )}
+
+      {parsed && (
+        <div className="mt-6">
+          {parsed.exercises.length === 0 ? (
+            <p className="card p-5 text-sm text-muted">
+              Couldn&apos;t find any exercises in that. Try adding sets, reps and weights.
+            </p>
+          ) : (
+            <WorkoutView workout={parsed} editable cards onChange={setParsed} />
+          )}
+        </div>
+      )}
+
+      {/* action bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-[430px] gap-2.5 bg-gradient-to-t from-bg from-60% to-transparent px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-8">
+        {voice.supported && (
+          <button
+            onClick={voice.listening ? voice.stop : voice.start}
+            aria-label={voice.listening ? "Stop listening" : "Speak your workout"}
+            aria-pressed={voice.listening}
+            className={`grid h-14 w-14 flex-none place-items-center rounded-[18px] border transition-colors ${
+              voice.listening
+                ? "border-accent bg-accent/15 text-accent"
+                : "border-line bg-surface text-text"
+            }`}
+          >
+            <MicIcon className="h-[22px] w-[22px]" />
+          </button>
+        )}
+        {canSave ? (
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="flex h-14 flex-1 items-center justify-center gap-2 rounded-[18px] bg-accent text-base font-semibold text-on-accent disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save session"}
+            <CheckIcon className="h-[22px] w-[22px]" strokeWidth={2.4} />
+          </button>
+        ) : (
           <button
             onClick={handleParse}
             disabled={loading || !text.trim()}
-            className="rounded-xl bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-40"
+            className="flex h-14 flex-1 items-center justify-center gap-2 rounded-[18px] bg-accent text-base font-semibold text-on-accent disabled:opacity-40"
           >
-            {loading ? "Parsing…" : "Parse workout"}
+            <SparkIcon className="h-5 w-5" strokeWidth={2.2} />
+            {loading ? "Reading your workout…" : "Log it"}
           </button>
-          {voice.supported && (
-            <button
-              onClick={voice.listening ? voice.stop : voice.start}
-              className={`rounded-xl px-4 py-2 text-sm font-medium ${
-                voice.listening
-                  ? "bg-red-500 text-white"
-                  : "border border-neutral-700 text-neutral-200"
-              }`}
-            >
-              {voice.listening ? "● Listening…" : "🎤 Speak"}
-            </button>
-          )}
-          <button
-            onClick={() => setText(EXAMPLE)}
-            className="rounded-xl border border-neutral-800 px-4 py-2 text-sm text-neutral-300"
-          >
-            Try example
-          </button>
-        </div>
-        {voice.error && (
-          <p className="mt-2 text-xs text-neutral-500">Voice: {voice.error}</p>
-        )}
-        {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
-        {saved && (
-          <p className="mt-3 text-sm text-emerald-400">Workout saved ✓</p>
         )}
       </div>
-
-      {parsed && (
-        <div className="mt-6 rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 backdrop-blur">
-          <h3 className="mb-3 text-sm font-semibold text-neutral-300">
-            Review &amp; edit
-          </h3>
-          <WorkoutView workout={parsed} editable onChange={setParsed} />
-          <div className="mt-4 flex gap-2">
-            <button
-              onClick={handleSave}
-              className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-medium text-black"
-            >
-              Save
-            </button>
-            <button
-              onClick={() => setParsed(null)}
-              className="rounded-xl border border-neutral-800 px-4 py-2 text-sm text-neutral-300"
-            >
-              Discard
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

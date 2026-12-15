@@ -18,7 +18,7 @@
 - 📊 **Progress charts** — total volume and estimated 1RM (Epley) over time, per exercise.
 - ⚖️ **kg / lb toggle** — stored in kg, displayed in your preferred unit.
 - 📱 **Installable PWA** — add to home screen, works offline; history stored locally in IndexedDB.
-- 🎨 **Animated ASCII background** — a Canvas2D character-render effect (ripple animation, bloom, grain, vignette, glitch).
+- 🎨 **"Volt" design** — dark UI with a single electric-lime accent, Geist type, weekly streak + volume dashboard, auto-named sessions and PR badges.
 - 🔒 **Hardened API** — per-IP rate limiting, strict input validation, and security headers.
 
 ## Tech stack
@@ -70,4 +70,4 @@ You'll need an [OpenAI API key](https://platform.openai.com/api-keys) with a lit
 
 ---
 
-Built as a portfolio project. The ASCII background effect is a Canvas2D reimplementation inspired by the [21st.dev ASCII](https://21st.dev/community/ascii) recipe.
+Built as a portfolio project.

@@ -10,8 +10,17 @@ import PostScreen from "@/components/PostScreen";
 import ProfileScreen from "@/components/ProfileScreen";
 import AuthScreen from "@/components/AuthScreen";
 
+/** First name (from display name or email) and initials for the greeting/avatar. */
+function identity(displayName?: string | null, email?: string | null) {
+  const source = displayName?.trim() || email?.split("@")[0] || "";
+  const parts = source.split(/[\s._-]+/).filter(Boolean);
+  const first = parts[0] ? parts[0][0].toUpperCase() + parts[0].slice(1).toLowerCase() : undefined;
+  const initials = (parts.slice(0, 2).map((p) => p[0]).join("") || "•").toUpperCase();
+  return { first, initials };
+}
+
 export default function Home() {
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const storage = useStorage();
   const [tab, setTab] = useState<Tab>("home");
   const [history, setHistory] = useState<WorkoutEntry[]>([]);
@@ -24,41 +33,51 @@ export default function Home() {
     if (user) refresh();
   }, [user, refresh]);
 
+  // scroll to top when switching screens
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
+
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center text-sm text-neutral-500">
-        Loading…
+      <div className="flex min-h-dvh items-center justify-center">
+        <span className="h-2 w-2 animate-ping rounded-full bg-accent" aria-label="Loading" />
       </div>
     );
   }
 
   if (!user) return <AuthScreen />;
 
+  const { first, initials } = identity(user.displayName, user.email);
+
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
-      <header className="px-5 pt-[calc(env(safe-area-inset-top)+1.25rem)]">
-        <h1 className="text-[15px] font-semibold uppercase tracking-[0.25em] text-neutral-200">
-          naturalreps
-        </h1>
-      </header>
-
-      <main className="flex-1 px-5 pb-28 pt-5">
+      <main className="flex-1 px-5 pb-36 pt-[calc(env(safe-area-inset-top)+1rem)]">
         {tab === "home" && (
-          <HomeScreen history={history} onChanged={refresh} storage={storage} />
+          <HomeScreen
+            history={history}
+            onChanged={refresh}
+            storage={storage}
+            name={first}
+            initials={initials}
+          />
         )}
         {tab === "post" && (
           <PostScreen
             storage={storage}
+            onClose={() => setTab("home")}
             onSaved={() => {
               refresh();
               setTab("home");
             }}
           />
         )}
-        {tab === "profile" && <ProfileScreen history={history} />}
+        {tab === "profile" && (
+          <ProfileScreen history={history} email={user.email} onSignOut={() => signOut()} />
+        )}
       </main>
 
-      <BottomNav active={tab} onChange={setTab} />
+      {tab !== "post" && <BottomNav active={tab} onChange={setTab} />}
     </div>
   );
 }

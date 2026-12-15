@@ -10,8 +10,7 @@ _A working brief for the app. Not committed secrets — keep real keys out of th
 |---|---|
 | Live app (hosting) | **Vercel** → https://natural-reps.vercel.app |
 | Source code (git) | **GitHub** → https://github.com/arya-20/NaturalReps |
-| Local project folder | `~/Library/CloudStorage/OneDrive-BTPlc/Desktop/portfolio/gym-ai` |
-| Background source image (in app) | `portfolio/gym-ai/public/statue.png` |
+| Local project folder | `~/local-projects/personal/NaturalReps` (outside OneDrive) |
 | Background source image (spare copy) | `portfolio/gym-ai/images.png` (kept for reference) |
 | Original image on Desktop | moved to `Desktop/portfolio/images.png` |
 | OpenAI API key (server) | **Vercel** → Project → Settings → Environment Variables → `OPENAI_API_KEY` |
@@ -36,26 +35,27 @@ it installs to the home screen and can later be wrapped for the App Store.
 - OpenAI `gpt-4o-mini` (JSON-schema structured output) via the `/api/parse` serverless route
 - Recharts (progress charts), IndexedDB (offline local history)
 - Firebase Auth (Google + email/password) + Cloud Firestore (per-user storage)
-- Inter (UI font) + JetBrains Mono (ASCII background)
+- Geist (UI) + Geist Mono (labels/numbers); "Volt" theme tokens in `globals.css`
 - Deployed on Vercel (auto-deploys on push to `main`)
 
 ## Project map
 ```
 src/
   app/
-    layout.tsx        # fonts, SettingsProvider, ASCII background, iPhone frame
+    layout.tsx        # fonts, SettingsProvider, AuthProvider, phone-width frame
     page.tsx          # tab state (home/post/profile)
-    globals.css       # base theme (Inter, dark)
+    globals.css       # Volt design tokens (bg/surface/line/accent…) + shared classes
     api/parse/route.ts# OpenAI parse: rate limit, validation, canonicalise
   components/
-    AsciiBackground.tsx  # Canvas2D ASCII effect sampling public/statue.png
-    BottomNav.tsx        # Home / Post / Profile
+    BottomNav.tsx        # floating dock: Home / Progress + lime log button
+    icons.tsx            # inline stroke icons
     HomeScreen.tsx       # workout history
     PostScreen.tsx       # text/voice input -> parse -> edit -> save
     ProfileScreen.tsx    # units toggle, stats, charts
     ProgressCharts.tsx   # volume + estimated 1RM over time
     WorkoutView.tsx      # unit-aware, editable set list
   lib/
+    stats.ts        # week summary, streaks, PRs, session titles, e1RM series
     exercises.ts    # canonical exercise catalog + aliases + canonicalise()
     storage.ts      # IndexedDB CRUD
     settings.tsx    # unit preference context (localStorage)
@@ -63,7 +63,7 @@ src/
     useVoiceInput.ts# Web Speech API hook
     types.ts        # shared types
 public/
-  statue.png        # ASCII background source image
+  icon.svg          # app icon (lime dumbbell)
 ```
 
 ## Data model
@@ -129,6 +129,5 @@ Google + email/password login, per-user Firestore storage, sign-out. IndexedDB u
 - Apple Health (HealthKit) read/write via a Capacitor plugin — requires the native wrapper + App Store enrolment ($99/yr).
 
 ## Known caveats
-- ASCII background: no automated screenshot was taken (no headless browser locally); verified via serving + build. Tunables in `AsciiBackground.tsx`: `CELL` (density), `CONTRAST`, `ANIM_INTENSITY`, `TINT`.
 - Source image has a faint watermark bottom-right (vignette dims it).
 - Voice input support varies by browser; it hides itself if unsupported.

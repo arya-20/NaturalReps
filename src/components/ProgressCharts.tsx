@@ -1,159 +1,179 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { WorkoutEntry } from "@/lib/types";
-import { displayWeight, epley1RM, Unit } from "@/lib/units";
+import { displayWeight } from "@/lib/units";
 import { useSettings } from "@/lib/settings";
+import { exerciseSeries } from "@/lib/stats";
+import { ChevronDownIcon } from "@/components/icons";
 
-interface Point {
-  date: string;
-  volume: number; // in display unit
-  best1rm: number; // in display unit
-}
+const RANGES = [
+  { id: "1M", days: 30 },
+  { id: "3M", days: 90 },
+  { id: "1Y", days: 365 },
+  { id: "All", days: null },
+] as const;
+type RangeId = (typeof RANGES)[number]["id"];
 
-function buildSeries(
-  entries: WorkoutEntry[],
-  exercise: string,
-  unit: Unit
-): Point[] {
-  const byDay = new Map<string, { volumeKg: number; best1rmKg: number }>();
-  for (const e of entries) {
-    const day = e.created_at.slice(0, 10);
-    for (const ex of e.exercises) {
-      if (ex.exercise !== exercise) continue;
-      for (const s of ex.sets) {
-        if (s.weight_kg == null || s.reps == null || s.warmup) continue;
-        const cur = byDay.get(day) ?? { volumeKg: 0, best1rmKg: 0 };
-        cur.volumeKg += s.weight_kg * s.reps;
-        cur.best1rmKg = Math.max(cur.best1rmKg, epley1RM(s.weight_kg, s.reps));
-        byDay.set(day, cur);
-      }
-    }
-  }
-  return [...byDay.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([date, v]) => ({
-      date: date.slice(5), // MM-DD
-      volume: displayWeight(v.volumeKg, unit) ?? 0,
-      best1rm: displayWeight(v.best1rmKg, unit) ?? 0,
-    }));
-}
+const METRICS = [
+  { id: "e1rm", label: "Estimated 1RM" },
+  { id: "volume", label: "Volume" },
+] as const;
+type Metric = (typeof METRICS)[number]["id"];
 
 export default function ProgressCharts({ entries }: { entries: WorkoutEntry[] }) {
   const { unit } = useSettings();
 
+  // exercises ordered by how often they're trained
   const exercises = useMemo(() => {
-    const set = new Set<string>();
-    entries.forEach((e) => e.exercises.forEach((ex) => set.add(ex.exercise)));
-    return [...set].sort();
+    const count = new Map<string, number>();
+    entries.forEach((e) => e.exercises.forEach((ex) => count.set(ex.exercise, (count.get(ex.exercise) ?? 0) + 1)));
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
   }, [entries]);
 
-  const [selected, setSelected] = useState<string>(exercises[0] ?? "");
-  const active = selected || exercises[0] || "";
-  const data = useMemo(
-    () => (active ? buildSeries(entries, active, unit) : []),
-    [entries, active, unit]
-  );
+  const [selected, setSelected] = useState("");
+  const [range, setRange] = useState<RangeId>("3M");
+  const [metric, setMetric] = useState<Metric>("e1rm");
+  const active = exercises.includes(selected) ? selected : exercises[0] ?? "";
+
+  const [now] = useState(() => Date.now());
+  const data = useMemo(() => {
+    if (!active) return [];
+    const days = RANGES.find((r) => r.id === range)?.days ?? null;
+    const since = days == null ? undefined : now - days * 86_400_000;
+    return exerciseSeries(entries, active, since).map((p) => ({
+      date: p.date,
+      value: displayWeight(metric === "e1rm" ? p.e1rmKg : p.volumeKg, unit) ?? 0,
+    }));
+  }, [entries, active, range, metric, unit, now]);
 
   if (exercises.length === 0) {
     return (
-      <p className="text-sm text-neutral-500">
-        Log some workouts to see your progress charts.
-      </p>
+      <section className="card p-5 text-sm text-muted">
+        Log a few sessions and your strength curves will show up here.
+      </section>
     );
   }
 
+  const latest = data.at(-1)?.value ?? 0;
+  const delta = data.length > 1 ? Math.round((latest - data[0].value) * 10) / 10 : null;
+  const label = METRICS.find((m) => m.id === metric)!.label;
+
   return (
-    <div>
-      <select
-        value={active}
-        onChange={(e) => setSelected(e.target.value)}
-        className="mb-4 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm"
-      >
-        {exercises.map((ex) => (
-          <option key={ex} value={ex}>
-            {ex}
-          </option>
+    <section className="card p-5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="chip relative min-w-0 pr-6">
+          <span className="truncate">{active}</span>
+          <ChevronDownIcon className="pointer-events-none absolute right-2 h-3 w-3" />
+          <select
+            value={active}
+            onChange={(e) => setSelected(e.target.value)}
+            aria-label="Exercise"
+            className="absolute inset-0 cursor-pointer opacity-0"
+          >
+            {exercises.map((ex) => (
+              <option key={ex} value={ex}>
+                {ex}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Segmented options={RANGES.map((r) => r.id)} value={range} onChange={setRange} />
+      </div>
+
+      <div className="mt-4 flex gap-3">
+        {METRICS.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => setMetric(m.id)}
+            className={`eyebrow transition-colors ${metric === m.id ? "!text-text" : "hover:!text-text/80"}`}
+          >
+            {m.label}
+          </button>
         ))}
-      </select>
+      </div>
 
-      {data.length < 1 ? (
-        <p className="text-sm text-neutral-500">No working sets recorded yet.</p>
+      <div className="mt-1 flex items-baseline gap-2.5">
+        <span className="display text-[44px] leading-none">
+          {metric === "volume" ? Math.round(latest).toLocaleString("en-GB") : latest}
+        </span>
+        <span className="text-muted">{unit}</span>
+        {delta != null && delta !== 0 && (
+          <span className={`chip ml-auto ${delta > 0 ? "chip-accent" : ""}`}>
+            {delta > 0 ? "+" : ""}
+            {metric === "volume" ? Math.round(delta).toLocaleString("en-GB") : delta} {unit}
+          </span>
+        )}
+      </div>
+
+      {data.length < 2 ? (
+        <p className="mt-6 text-sm text-muted">
+          {data.length === 0 ? "No working sets in this range." : "Log this lift again to see a trend."}
+        </p>
       ) : (
-        <div className="space-y-8">
-          <ChartCard title={`Total volume (${unit})`}>
-            <LineChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#262626" />
-              <XAxis dataKey="date" stroke="#737373" fontSize={12} />
-              <YAxis stroke="#737373" fontSize={12} width={40} />
+        <div className="-mx-1 mt-3 h-36" aria-label={`${label} chart`}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 6 }}>
+              <defs>
+                <linearGradient id="accentFill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0" stopColor="#c8ff2e" stopOpacity={0.35} />
+                  <stop offset="1" stopColor="#c8ff2e" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="date" hide />
+              <YAxis hide domain={["dataMin - 5", "dataMax + 5"]} />
               <Tooltip
-                contentStyle={{
-                  background: "#0a0a0a",
-                  border: "1px solid #262626",
-                  borderRadius: 8,
-                }}
+                cursor={{ stroke: "#26262a" }}
+                contentStyle={{ background: "#141416", border: "1px solid #26262a", borderRadius: 12, fontSize: 12 }}
+                labelStyle={{ color: "#8b8b92" }}
+                itemStyle={{ color: "#f4f4f2" }}
+                formatter={(v) => [`${v} ${unit}`, label]}
+                labelFormatter={(d) =>
+                  new Date(String(d)).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+                }
               />
-              <Line
+              <Area
                 type="monotone"
-                dataKey="volume"
-                stroke="#3ca6ff"
-                strokeWidth={2}
-                dot={{ r: 3 }}
+                dataKey="value"
+                stroke="#c8ff2e"
+                strokeWidth={2.5}
+                fill="url(#accentFill)"
+                dot={false}
+                activeDot={{ r: 5, fill: "#c8ff2e", stroke: "#141416", strokeWidth: 3 }}
               />
-            </LineChart>
-          </ChartCard>
-
-          <ChartCard title={`Estimated 1RM (${unit})`}>
-            <LineChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#262626" />
-              <XAxis dataKey="date" stroke="#737373" fontSize={12} />
-              <YAxis stroke="#737373" fontSize={12} width={40} />
-              <Tooltip
-                contentStyle={{
-                  background: "#0a0a0a",
-                  border: "1px solid #262626",
-                  borderRadius: 8,
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="best1rm"
-                stroke="#34d399"
-                strokeWidth={2}
-                dot={{ r: 3 }}
-              />
-            </LineChart>
-          </ChartCard>
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
-function ChartCard({
-  title,
-  children,
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
 }: {
-  title: string;
-  children: React.ReactElement;
+  options: readonly T[];
+  value: T;
+  onChange: (v: T) => void;
 }) {
   return (
-    <div>
-      <h3 className="mb-2 text-sm font-medium text-neutral-300">{title}</h3>
-      <div className="h-56 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          {children}
-        </ResponsiveContainer>
-      </div>
+    <div className="inline-flex flex-none rounded-xl border border-line bg-surface-2 p-[3px]" role="tablist">
+      {options.map((o) => (
+        <button
+          key={o}
+          role="tab"
+          aria-selected={value === o}
+          onClick={() => onChange(o)}
+          className={`rounded-[9px] px-2.5 py-1.5 text-[13px] font-semibold transition-colors ${
+            value === o ? "bg-text text-bg" : "text-muted"
+          }`}
+        >
+          {o}
+        </button>
+      ))}
     </div>
   );
 }

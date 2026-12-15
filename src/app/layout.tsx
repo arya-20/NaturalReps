@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SettingsProvider } from "@/lib/settings";
 import { AuthProvider } from "@/lib/auth";
-import AsciiBackground from "@/components/AsciiBackground";
 
-const inter = Inter({
-  variable: "--font-sans",
+const geist = Geist({
+  variable: "--font-geist",
   subsets: ["latin"],
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono",
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
   subsets: ["latin"],
 });
 
@@ -20,12 +19,12 @@ export const metadata: Metadata = {
   description:
     "Log your workouts in plain English or by voice. AI turns it into clean, structured training data.",
   manifest: "/manifest.json",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: "/icon.svg", apple: "/icon.svg" },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "NaturalReps" },
 };
 
 export const viewport = {
-  themeColor: "#05070a",
+  themeColor: "#0a0a0b",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -37,19 +36,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${geist.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-dvh bg-black">
-        {/* iPhone-format app frame */}
-        <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-white/5">
-          <AsciiBackground />
-          {/* subtle darkening for text legibility over the background */}
-          <div className="pointer-events-none absolute inset-0 z-[1] bg-black/35" />
-          <div className="relative z-10 flex min-h-dvh flex-1 flex-col">
-            <SettingsProvider>
-              <AuthProvider>{children}</AuthProvider>
-            </SettingsProvider>
-          </div>
+      <body className="min-h-dvh bg-bg text-text">
+        {/* phone-width app frame (full-bleed on real phones) */}
+        <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col">
+          <SettingsProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </SettingsProvider>
         </div>
       </body>
     </html>

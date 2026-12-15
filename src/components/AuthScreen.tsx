@@ -38,23 +38,40 @@ export default function AuthScreen() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-6">
-      <div className="mb-8 text-center">
-        <h1 className="text-sm font-semibold uppercase tracking-[0.25em] text-neutral-200">
-          naturalreps
+    <div className="flex min-h-dvh flex-col px-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-[calc(env(safe-area-inset-top)+2rem)]">
+      {/* brand mark */}
+      <div className="flex items-center gap-2">
+        <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-accent text-on-accent">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
+            <rect x="2" y="10" width="3" height="4" rx="1" />
+            <rect x="19" y="10" width="3" height="4" rx="1" />
+            <rect x="5" y="7" width="3" height="10" rx="1" />
+            <rect x="16" y="7" width="3" height="10" rx="1" />
+            <rect x="8" y="11" width="8" height="2" rx="1" />
+          </svg>
+        </span>
+        <span className="text-[15px] font-semibold tracking-tight">NaturalReps</span>
+      </div>
+
+      {/* hero */}
+      <div className="flex flex-1 flex-col justify-center py-10">
+        <p className="eyebrow mb-3">AI workout log</p>
+        <h1 className="display text-[44px] leading-[1.02]">
+          Log lifts the way <span className="text-accent">you talk.</span>
         </h1>
-        <p className="mt-2 text-sm text-neutral-400">
-          {mode === "login" ? "Welcome back" : "Create your account"}
+        <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-muted">
+          Say or type your session. We turn it into clean sets, reps and progress.
         </p>
       </div>
 
-      <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-white/5 p-6 backdrop-blur-2xl">
+      {/* actions */}
+      <div className="space-y-3">
         <button
           onClick={handleGoogle}
           disabled={busy}
-          className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-black disabled:opacity-50"
+          className="flex h-14 w-full items-center justify-center gap-2.5 rounded-[18px] bg-text text-[15px] font-semibold text-bg disabled:opacity-50"
         >
-          <svg className="h-4 w-4" viewBox="0 0 24 24">
+          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" aria-hidden>
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1Z" />
             <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z" />
             <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z" />
@@ -63,50 +80,55 @@ export default function AuthScreen() {
           Continue with Google
         </button>
 
-        <div className="my-4 flex items-center gap-3 text-xs text-neutral-500">
-          <span className="h-px flex-1 bg-white/10" /> or{" "}
-          <span className="h-px flex-1 bg-white/10" />
+        <div className="flex items-center gap-3 py-1 text-xs text-muted">
+          <span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" />
         </div>
 
-        <form onSubmit={handleEmail} className="space-y-3">
+        <form onSubmit={handleEmail} className="space-y-2.5">
           <input
             type="email"
             required
+            autoComplete="email"
+            aria-label="Email"
             placeholder="Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl border border-white/10 bg-neutral-950/60 px-3 py-2.5 text-sm outline-none focus:border-white/30"
+            className="w-full rounded-2xl border border-line bg-surface px-4 py-3.5 text-[15px] outline-none placeholder:text-muted focus:border-accent"
           />
           <input
             type="password"
             required
             minLength={6}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            aria-label="Password"
             placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl border border-white/10 bg-neutral-950/60 px-3 py-2.5 text-sm outline-none focus:border-white/30"
+            className="w-full rounded-2xl border border-line bg-surface px-4 py-3.5 text-[15px] outline-none placeholder:text-muted focus:border-accent"
           />
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-[#3ca6ff] px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-50"
+            className="h-14 w-full rounded-[18px] bg-accent text-[15px] font-semibold text-on-accent disabled:opacity-50"
           >
-            {busy ? "…" : mode === "login" ? "Log in" : "Sign up"}
+            {busy ? "…" : mode === "login" ? "Log in" : "Create account"}
           </button>
         </form>
 
-        {error && <p className="mt-3 text-center text-sm text-red-400">{error}</p>}
+        {error && <p className="text-center text-sm text-fail">{error}</p>}
 
         <button
           onClick={() => {
             setMode(mode === "login" ? "signup" : "login");
             setError("");
           }}
-          className="mt-4 w-full text-center text-xs text-neutral-400 hover:text-white"
+          className="w-full pt-1 text-center text-[13px] text-muted hover:text-text"
         >
-          {mode === "login"
-            ? "Need an account? Sign up"
-            : "Already have an account? Log in"}
+          {mode === "login" ? (
+            <>New here? <span className="font-semibold text-text">Create an account</span></>
+          ) : (
+            <>Already have an account? <span className="font-semibold text-text">Log in</span></>
+          )}
         </button>
       </div>
     </div>

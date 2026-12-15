@@ -3,14 +3,18 @@
 import { Exercise, ParsedWorkout, WorkoutSet } from "@/lib/types";
 import { displayWeight, lbToKg, Unit } from "@/lib/units";
 import { useSettings } from "@/lib/settings";
+import { muscleFor } from "@/lib/exercises";
+import { CloseIcon, SparkIcon } from "@/components/icons";
 
 interface Props {
   workout: ParsedWorkout;
   editable?: boolean;
   onChange?: (w: ParsedWorkout) => void;
+  /** Wrap each exercise in its own card (used on the log screen). */
+  cards?: boolean;
 }
 
-export default function WorkoutView({ workout, editable, onChange }: Props) {
+export default function WorkoutView({ workout, editable, onChange, cards }: Props) {
   const { unit } = useSettings();
 
   function update(next: ParsedWorkout) {
@@ -51,17 +55,19 @@ export default function WorkoutView({ workout, editable, onChange }: Props) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className={cards ? "space-y-3" : "space-y-5"}>
       {workout.exercises.map((ex, i) => (
-        <ExerciseBlock
-          key={i}
-          ex={ex}
-          unit={unit}
-          editable={!!editable}
-          onSet={(setIdx, patch) => updateSet(i, setIdx, patch)}
-          onRemoveSet={(setIdx) => removeSet(i, setIdx)}
-          onAddSet={() => addSet(i)}
-        />
+        <div key={i} className={cards ? "card p-4" : ""}>
+          <ExerciseBlock
+            ex={ex}
+            unit={unit}
+            editable={!!editable}
+            showAiChip={!!cards && i === 0}
+            onSet={(setIdx, patch) => updateSet(i, setIdx, patch)}
+            onRemoveSet={(setIdx) => removeSet(i, setIdx)}
+            onAddSet={() => addSet(i)}
+          />
+        </div>
       ))}
     </div>
   );
@@ -71,6 +77,7 @@ function ExerciseBlock({
   ex,
   unit,
   editable,
+  showAiChip,
   onSet,
   onRemoveSet,
   onAddSet,
@@ -78,98 +85,139 @@ function ExerciseBlock({
   ex: Exercise;
   unit: Unit;
   editable: boolean;
+  showAiChip: boolean;
   onSet: (setIdx: number, patch: Partial<WorkoutSet>) => void;
   onRemoveSet: (setIdx: number) => void;
   onAddSet: () => void;
 }) {
+  // Warm-ups are labelled "W"; working sets are numbered 1..n.
+  let working = 0;
+  const labels = ex.sets.map((s) => (s.warmup ? "W" : String(++working)));
+  const muscle = muscleFor(ex.exercise);
+
   return (
     <div>
-      <h3 className="mb-1 font-medium">{ex.exercise}</h3>
-      <ul className="space-y-1">
-        {ex.sets.map((s, j) => (
-          <li key={j} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="w-6 text-neutral-500">{j + 1}.</span>
-            {editable ? (
-              <>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={displayWeight(s.weight_kg, unit) ?? ""}
-                  onChange={(e) => {
-                    const val = e.target.value === "" ? null : Number(e.target.value);
-                    const kg = val == null ? null : unit === "kg" ? val : lbToKg(val);
-                    onSet(j, { weight_kg: kg });
-                  }}
-                  className="w-20 rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1"
-                />
-                <span className="text-neutral-500">{unit} ×</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={s.reps ?? ""}
-                  onChange={(e) =>
-                    onSet(j, {
-                      reps: e.target.value === "" ? null : Number(e.target.value),
-                    })
-                  }
-                  className="w-16 rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1"
-                />
-                <button
-                  onClick={() => onSet(j, { warmup: !s.warmup })}
-                  className={`rounded px-2 py-0.5 text-xs ${
-                    s.warmup
-                      ? "bg-amber-500/30 text-amber-200"
-                      : "bg-neutral-800 text-neutral-400"
-                  }`}
-                >
-                  warm-up
-                </button>
-                <button
-                  onClick={() => onSet(j, { to_failure: !s.to_failure })}
-                  className={`rounded px-2 py-0.5 text-xs ${
-                    s.to_failure
-                      ? "bg-red-500/30 text-red-200"
-                      : "bg-neutral-800 text-neutral-400"
-                  }`}
-                >
-                  to failure
-                </button>
-                <button
-                  onClick={() => onRemoveSet(j)}
-                  className="ml-auto text-xs text-neutral-500 hover:text-red-400"
-                >
-                  ✕
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="text-neutral-300">
-                  {displayWeight(s.weight_kg, unit) ?? "—"}
-                  {unit} × {s.reps ?? "—"}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className="truncate text-[16px] font-semibold">{ex.exercise}</h4>
+          {muscle !== "Other" && <p className="text-xs text-muted">{muscle}</p>}
+        </div>
+        {showAiChip && (
+          <span className="chip">
+            <SparkIcon className="h-3 w-3" strokeWidth={2.2} />
+            AI parsed
+          </span>
+        )}
+      </div>
+
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="text-left font-mono text-[10.5px] tracking-[0.1em] text-muted">
+            <th className="w-10 pb-2 font-medium">SET</th>
+            <th className="pb-2 font-medium">{unit.toUpperCase()}</th>
+            <th className="pb-2 font-medium">REPS</th>
+            <th className="pb-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {ex.sets.map((s, j) => (
+            <tr key={j} className="border-t border-line">
+              <td className="py-2">
+                <span className="inline-grid h-6 w-6 place-items-center rounded-lg border border-line bg-surface-2 font-mono text-xs">
+                  {labels[j]}
                 </span>
-                {s.warmup && (
-                  <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300">
-                    warm-up
-                  </span>
-                )}
-                {s.to_failure && (
-                  <span className="rounded bg-red-500/20 px-2 py-0.5 text-xs text-red-300">
-                    to failure
-                  </span>
-                )}
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+              </td>
+
+              {editable ? (
+                <>
+                  <td className="py-2 pr-2">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      aria-label={`Set ${j + 1} weight (${unit})`}
+                      value={displayWeight(s.weight_kg, unit) ?? ""}
+                      onChange={(e) => {
+                        const val = e.target.value === "" ? null : Number(e.target.value);
+                        const kg = val == null ? null : unit === "kg" ? val : lbToKg(val);
+                        onSet(j, { weight_kg: kg });
+                      }}
+                      className="w-16 rounded-lg border border-line bg-surface-2 px-2 py-1.5 font-mono outline-none focus:border-accent"
+                    />
+                  </td>
+                  <td className="py-2 pr-2">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      aria-label={`Set ${j + 1} reps`}
+                      value={s.reps ?? ""}
+                      onChange={(e) =>
+                        onSet(j, { reps: e.target.value === "" ? null : Number(e.target.value) })
+                      }
+                      className="w-12 rounded-lg border border-line bg-surface-2 px-2 py-1.5 font-mono outline-none focus:border-accent"
+                    />
+                  </td>
+                  <td className="py-2">
+                    <div className="flex items-center justify-end gap-1">
+                      <TagToggle kind="w" on={s.warmup} onClick={() => onSet(j, { warmup: !s.warmup })} />
+                      <TagToggle kind="f" on={s.to_failure} onClick={() => onSet(j, { to_failure: !s.to_failure })} />
+                      <button
+                        onClick={() => onRemoveSet(j)}
+                        aria-label={`Remove set ${j + 1}`}
+                        className="grid h-7 w-6 place-items-center text-muted hover:text-fail"
+                      >
+                        <CloseIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </>
+              ) : (
+                <>
+                  <td className="py-2 font-mono">{displayWeight(s.weight_kg, unit) ?? "—"}</td>
+                  <td className="py-2 font-mono">{s.reps ?? "—"}</td>
+                  <td className="py-2 text-right">
+                    {s.warmup && <Tag kind="w" />}
+                    {s.to_failure && <Tag kind="f" />}
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
       {editable && (
-        <button
-          onClick={onAddSet}
-          className="mt-2 text-xs text-neutral-400 hover:text-white"
-        >
-          + add set
+        <button onClick={onAddSet} className="mt-2 text-xs font-medium text-muted hover:text-accent">
+          + Add set
         </button>
       )}
     </div>
+  );
+}
+
+const TAG = {
+  w: { label: "Warm-up", short: "Warm", on: "text-warn bg-warn/15 border-transparent" },
+  f: { label: "Failure", short: "Fail", on: "text-fail bg-fail/15 border-transparent" },
+};
+
+function Tag({ kind }: { kind: "w" | "f" }) {
+  return (
+    <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${TAG[kind].on}`}>
+      {TAG[kind].label}
+    </span>
+  );
+}
+
+function TagToggle({ kind, on, onClick }: { kind: "w" | "f"; on: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={on}
+      aria-label={TAG[kind].label}
+      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+        on ? TAG[kind].on : "border-line text-muted"
+      }`}
+    >
+      {TAG[kind].short}
+    </button>
   );
 }
