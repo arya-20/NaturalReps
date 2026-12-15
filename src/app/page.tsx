@@ -11,6 +11,7 @@ import { useActiveSession } from "@/lib/session";
 import { useSettings } from "@/lib/settings";
 import { loadUserVocab } from "@/lib/userVocab";
 import ProfileScreen from "@/components/ProfileScreen";
+import NutritionScreen from "@/components/NutritionScreen";
 import AuthScreen from "@/components/AuthScreen";
 
 /** First name (from display name or email) and initials for the greeting/avatar. */
@@ -79,6 +80,7 @@ export default function Home() {
             }}
           />
         )}
+        {tab === "nutrition" && <NutritionScreen />}
         {tab === "profile" && (
           <ProfileScreen history={history} email={user.email} onSignOut={() => signOut()} />
         )}

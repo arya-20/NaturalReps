@@ -155,7 +155,7 @@ export function useActiveSession(unit: Unit) {
   }, [history]);
 
   /** Build the workout to save and clear the session. Returns null if nothing was logged. */
-  const finish = useCallback((): WorkoutEntry | null => {
+  const finish = useCallback((extra: { title?: string; notes?: string } = {}): WorkoutEntry | null => {
     const session = ref.current;
     if (!session) return null;
     const exercises = session.exercises.filter((e) => e.sets.length);
@@ -168,6 +168,8 @@ export function useActiveSession(unit: Unit) {
       raw_text: session.log.join("\n"),
       exercises,
       duration_s: Math.round((Date.now() - new Date(session.started_at).getTime()) / 1000),
+      ...(extra.title?.trim() ? { title: extra.title.trim().slice(0, 60) } : {}),
+      ...(extra.notes?.trim() ? { notes: extra.notes.trim().slice(0, 1000) } : {}),
     };
   }, [commit]);
 

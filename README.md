@@ -49,6 +49,10 @@ Everything adds to the session — nothing is replaced. Session timer, rest time
 - **Learns from you.** Rename a card once and your phrase maps there next time; add your own custom exercises.
 - **Voice input** via the Web Speech API; the screen stays awake during a session.
 
+**Nutrition**
+- Protein and water front and centre; carbs, fibre and calories optional.
+- One-tap quick-adds (+25 g, +500 ml) and your own saved buttons (e.g. "Protein shake"). No photos, no barcodes.
+
 **Insights**
 - This week at a glance: training days, weekly volume vs last week, week streak.
 - Auto-named sessions (_Pull · Back & Biceps_) and PR badges.
@@ -107,6 +111,7 @@ src/
     exercises.ts          # catalogue, aliases, fuzzy + sound-alike matching
     userVocab.ts          # custom exercises + learned phrases
     session.ts            # live session state (persisted, undo)
+    nutrition.ts          # daily protein / water log
     stats.ts              # streaks, PRs, session names, series
 test/                     # 900+ parser and session cases
 ```
@@ -117,7 +122,6 @@ Add new slang to `aliases` in [`src/lib/exercises.ts`](src/lib/exercises.ts), ad
 
 ## Roadmap
 
-- [ ] Nutrition: protein + water first, quick-add, no photos
 - [ ] Friends feed
 - [ ] Native iOS via Capacitor (on-device speech with exercise hints, Apple Health)
 - [ ] Edit saved sessions

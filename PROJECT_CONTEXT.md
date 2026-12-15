@@ -38,7 +38,8 @@ _A working brief for the app. Keep real keys out of this file._
 src/
   app/page.tsx              # tabs + live session wiring (+ starts session & timer)
   components/
-    SessionScreen.tsx       # live session: timer, rest timer, cards, voice/text dock, undo, finish
+    SessionScreen.tsx       # live session: timer, rest timer, cards, voice/text dock, undo, finish (name + notes)
+    NutritionScreen.tsx     # protein + water (carbs/fibre/kcal optional), quick-add, goals
     ExercisePicker.tsx      # search / rename / create custom exercise
     WorkoutView.tsx         # read-only list + editable ExerciseCard
     HomeScreen.tsx · ProfileScreen.tsx · ProgressCharts.tsx · BottomNav.tsx · AuthScreen.tsx
@@ -47,6 +48,7 @@ src/
     exercises.ts            # catalogue (~115 lifts + aliases), matching, sound-alike keys
     userVocab.ts            # custom exercises + learned phrases (localStorage)
     session.ts              # useActiveSession (persisted to localStorage, undo)
+    nutrition.ts            # useNutrition (Firestore live + offline; localStorage when signed out)
     stats.ts                # week summary, streaks, PRs, session titles, e1RM series
     firebase.ts · firestore.ts · storage.ts · useStorage.ts · auth.tsx · settings.tsx · units.ts
 test/
@@ -60,9 +62,12 @@ test/
 
 ## Data model
 ```ts
-WorkoutEntry { id, created_at, raw_text, duration_s?,
-  exercises: [{ exercise, sets: [{ weight_kg, reps, warmup, to_failure }] }] }
+users/{uid}/workouts/{id}     WorkoutEntry { id, created_at, raw_text, duration_s?, title?, notes?,
+                                exercises: [{ exercise, sets: [{ weight_kg, reps, warmup, to_failure }] }] }
+users/{uid}/nutrition/{date}  { date: "YYYY-MM-DD", entries: [{ id, at, label?, protein_g, carbs_g, fibre_g, kcal, water_ml }] }
+users/{uid}/meta/nutrition    { goals, usuals, extras }
 ```
+Rules (`firestore.rules`): owner-only access, field whitelists and size limits. **Publish them in the Firebase console after every change.**
 Weights always stored in **kg**; display converts to the chosen unit.
 
 ## Firebase setup (done — for reference)
@@ -71,7 +76,6 @@ Weights always stored in **kg**; display converts to the chosen unit.
 3. Authentication → Settings → **Authorized domains** → add `natural-reps.vercel.app`.
 
 ## Next steps
-- Nutrition tab: protein + water first, carbs/fibre/calories optional; quick-add buttons and saved "usuals".
 - Friends tab: feed of friends' sessions (needs new Firestore rules + usernames/invites).
 - Native iOS via **Capacitor**: Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
 - Edit saved workouts.

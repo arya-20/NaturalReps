@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WorkoutEntry } from "@/lib/types";
 import { SessionApi, formatElapsed } from "@/lib/session";
+import { sessionTitle } from "@/lib/stats";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { ExerciseCard } from "@/components/WorkoutView";
 import ExercisePicker from "@/components/ExercisePicker";
@@ -55,6 +56,8 @@ export default function SessionScreen({
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "rename"; idx: number } | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
   const listEnd = useRef<HTMLDivElement>(null);
 
   const current = session?.current ?? null;
@@ -98,7 +101,7 @@ export default function SessionScreen({
 
   async function handleSave() {
     setSaving(true);
-    const entry = api.finish();
+    const entry = api.finish({ title, notes });
     try {
       if (entry) await save(entry);
       onFinished();
@@ -278,10 +281,29 @@ export default function SessionScreen({
             <p className="mt-1 text-sm text-muted">
               {elapsed} · {session.exercises.filter((e) => e.sets.length).length} exercises · {totalSets} sets
             </p>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value.slice(0, 60))}
+              placeholder={
+                session.exercises.some((e) => e.sets.length)
+                  ? sessionTitle({ id: "", created_at: "", raw_text: "", exercises: session.exercises.filter((e) => e.sets.length) })
+                  : "Workout name"
+              }
+              aria-label="Workout name (optional)"
+              className="mt-4 w-full rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[15px] outline-none placeholder:text-muted focus:border-accent"
+            />
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value.slice(0, 1000))}
+              rows={3}
+              placeholder="Notes (optional) — how it felt, form cues, pain…"
+              aria-label="Notes (optional)"
+              className="mt-2 w-full resize-none rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[15px] outline-none placeholder:text-muted focus:border-accent"
+            />
             <button
               onClick={handleSave}
               disabled={saving || totalSets === 0}
-              className="mt-5 h-14 w-full rounded-[18px] bg-accent text-base font-semibold text-on-accent disabled:opacity-40"
+              className="mt-4 h-14 w-full rounded-[18px] bg-accent text-base font-semibold text-on-accent disabled:opacity-40"
             >
               {saving ? "Saving…" : "Save workout"}
             </button>

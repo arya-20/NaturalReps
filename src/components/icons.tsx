@@ -36,6 +36,12 @@ export const ChartIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const DropIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" />
+  </Svg>
+);
+
 export const PlusIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 5v14M5 12h14" />

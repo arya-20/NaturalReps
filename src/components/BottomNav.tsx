@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChartIcon, HomeIcon, PlusIcon } from "@/components/icons";
+import { ChartIcon, DropIcon, HomeIcon, PlusIcon } from "@/components/icons";
 import { formatElapsed } from "@/lib/session";
 
-export type Tab = "home" | "post" | "profile";
+export type Tab = "home" | "post" | "nutrition" | "profile";
 
 const tabs: { id: Exclude<Tab, "post">; label: string; Icon: typeof HomeIcon }[] = [
   { id: "home", label: "Home", Icon: HomeIcon },
+  { id: "nutrition", label: "Nutrition", Icon: DropIcon },
   { id: "profile", label: "Progress", Icon: ChartIcon },
 ];
 

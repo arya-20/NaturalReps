@@ -153,7 +153,7 @@ export default function HomeScreen({
                   </div>
                   <div className="min-w-0 flex-1">
                     <h3 className="mb-1 flex items-center gap-2 text-[15.5px] font-semibold">
-                      <span className="truncate">{sessionTitle(w)}</span>
+                      <span className="truncate">{w.title || sessionTitle(w)}</span>
                       {prIds.has(w.id) && <span className="chip chip-accent px-1.5 py-0.5 text-[10px]">PR</span>}
                     </h3>
                     <p className="mb-2.5 text-[12.5px] text-muted">
@@ -176,6 +176,7 @@ export default function HomeScreen({
 
                 {open && (
                   <div className="border-t border-line px-4 pb-4 pt-4">
+                    {w.notes && <p className="mb-4 whitespace-pre-wrap rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-muted">{w.notes}</p>}
                     <WorkoutView workout={w} />
                     <div className="mt-4 flex items-center justify-between">
                       <span className="text-xs text-muted">
