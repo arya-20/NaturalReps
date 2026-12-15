@@ -167,6 +167,19 @@ export async function POST(req: NextRequest) {
     return json(parsed);
   } catch (err) {
     console.error("Parse error:", err);
-    return json({ error: "Failed to parse workout." }, 502);
+    // Surface the upstream cause (never the key) so failures are diagnosable.
+    if (err instanceof OpenAI.APIError) {
+      const code = err.code ?? "";
+      if (err.status === 401)
+        return json({ error: "OpenAI API key is invalid or revoked.", code: "openai_auth" }, 502);
+      if (code === "insufficient_quota")
+        return json({ error: "OpenAI credit has run out. Top up billing to keep parsing.", code }, 502);
+      if (err.status === 429)
+        return json({ error: "AI service is busy. Try again in a moment.", code: "openai_rate_limit" }, 503);
+      if (err.status === 404)
+        return json({ error: "AI model unavailable.", code: "openai_model" }, 502);
+      return json({ error: "Failed to parse workout.", code: `openai_${err.status ?? "error"}` }, 502);
+    }
+    return json({ error: "Failed to parse workout.", code: "parse_error" }, 502);
   }
 }
