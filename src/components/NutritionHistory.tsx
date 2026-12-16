@@ -9,25 +9,31 @@ const WATER = "#5ac8fa";
 const RANGES = ["7D", "30D"] as const;
 
 /** Did they eat / drink enough? Daily bars vs goal, days-hit count and averages. */
-export default function NutritionHistory() {
+export default function NutritionHistory({ title }: { title?: string }) {
   const [range, setRange] = useState<(typeof RANGES)[number]>("7D");
   const days = range === "7D" ? 7 : 30;
   const { series, meta } = useNutritionHistory(days);
   const g = meta.goals;
   const logged = series.filter((d) => d.logged);
 
+  const header = (
+    <div className={`flex items-center ${title ? "justify-between" : "justify-end"}`}>
+      {title && <h2 className="text-[17px] font-semibold">{title}</h2>}
+      {logged.length > 0 && <Segmented options={RANGES} value={range} onChange={setRange} />}
+    </div>
+  );
+
   if (!logged.length)
     return (
-      <section className="card p-5 text-sm text-muted">
-        Log protein or water in the Nutrition tab and your daily history shows up here.
-      </section>
+      <div className="space-y-3">
+        {header}
+        <section className="card p-5 text-sm text-muted">Log protein or water in the Nutrition tab and your daily history shows up here.</section>
+      </div>
     );
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <Segmented options={RANGES} value={range} onChange={setRange} />
-      </div>
+      {header}
       <MetricCard
         title="Protein"
         unit="g"

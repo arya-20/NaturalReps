@@ -12,6 +12,8 @@ import Avatar from "@/components/Avatar";
 import WorkoutView from "@/components/WorkoutView";
 import FriendsSheet, { ClaimUsername, shareInvite } from "@/components/FriendsSheet";
 import { UsersIcon } from "@/components/icons";
+import { WeekCard } from "@/components/WorkoutHistory";
+import { WorkoutEntry } from "@/lib/types";
 
 function greeting(d: Date) {
   const h = d.getHours();
@@ -27,7 +29,17 @@ function timeAgo(iso: string) {
 }
 
 /** Instagram-style home: friends who trained, then their workouts. */
-export default function HomeFeed({ firstName, initialAdd }: { firstName?: string; initialAdd?: string | null }) {
+export default function HomeFeed({
+  firstName,
+  initialAdd,
+  history,
+  onOpenNutrition,
+}: {
+  firstName?: string;
+  initialAdd?: string | null;
+  history: WorkoutEntry[];
+  onOpenNutrition: () => void;
+}) {
   const { user } = useAuth();
   const { profile, feed, friends, incoming, people, refreshFeed } = useSocial();
   const [sheet, setSheet] = useState(!!initialAdd);
@@ -66,6 +78,11 @@ export default function HomeFeed({ firstName, initialAdd }: { firstName?: string
           )}
         </button>
       </div>
+
+      {/* your week first: training days, volume, today's protein + water */}
+      <WeekCard history={history} onOpenNutrition={onOpenNutrition} />
+
+      <h2 className="mb-3 mt-8 text-[17px] font-semibold">Friends</h2>
 
       {profile === null ? (
         <section className="card p-5">

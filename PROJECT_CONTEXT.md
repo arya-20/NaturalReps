@@ -95,6 +95,10 @@ Weights always stored in **kg**; display converts to the chosen unit.
 3. **Native iOS via Capacitor** — needs Xcode; Apple speech recognition with exercise-name hints, Apple Health, App Store ($99/yr).
 5. Fix old lint error in `src/lib/settings.tsx` (setState in effect).
 
+### Done (16 Dec 2026, later)
+- Home order: week strip + volume-this-week card + today's protein/water → Friends feed.
+- Profile tabs: **Progress** (personal bests → trends chart → nutrition history) and **Workouts**.
+
 ### Done (16 Dec 2026)
 - **Home = friends feed** (Instagram-style): active-this-week avatars (tap to filter), workout cards with headline lifts, kudos 💪, Friends sheet (add / invite / requests) with badge.
 - **Profile tab** (replaces Friends + Progress): photo, name, @username, stats row (workouts / friends / week streak), Edit profile, Share profile, verify-email banner; tabs Progress · Workouts · Nutrition.

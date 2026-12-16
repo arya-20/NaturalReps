@@ -65,7 +65,14 @@ export default function Home() {
     <SocialProvider>
       <div className="flex min-h-dvh flex-1 flex-col">
         <main className="flex-1 px-5 pb-48 pt-[calc(env(safe-area-inset-top)+1rem)]">
-          {tab === "home" && <HomeFeed firstName={firstName(user.displayName, user.email)} initialAdd={inviteFrom} />}
+          {tab === "home" && (
+            <HomeFeed
+              firstName={firstName(user.displayName, user.email)}
+              initialAdd={inviteFrom}
+              history={history}
+              onOpenNutrition={() => setTab("nutrition")}
+            />
+          )}
           {tab === "post" && live.session && (
             <SessionScreen
               api={live}
@@ -73,7 +80,7 @@ export default function Home() {
               onMinimise={() => setTab("home")}
               onFinished={() => {
                 refresh();
-                setTab("profile");
+                setTab("home");
               }}
             />
           )}

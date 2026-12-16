@@ -9,19 +9,18 @@ import { displayWeight } from "@/lib/units";
 import { personalBests, weekSummary } from "@/lib/stats";
 import ProgressCharts from "@/components/ProgressCharts";
 import NutritionHistory from "@/components/NutritionHistory";
-import WorkoutHistory, { WeekCard } from "@/components/WorkoutHistory";
+import WorkoutHistory from "@/components/WorkoutHistory";
 import SettingsScreen from "@/components/SettingsScreen";
 import EditProfileSheet from "@/components/EditProfileSheet";
 import FriendsSheet, { shareInvite } from "@/components/FriendsSheet";
 import VerifyBanner from "@/components/VerifyBanner";
 import Avatar from "@/components/Avatar";
-import { ChartIcon, DropIcon, HomeIcon, SettingsIcon } from "@/components/icons";
+import { ChartIcon, HomeIcon, SettingsIcon } from "@/components/icons";
 
-type View = "progress" | "history" | "nutrition";
+type View = "progress" | "history";
 const VIEWS: { id: View; label: string; Icon: typeof ChartIcon }[] = [
   { id: "progress", label: "Progress", Icon: ChartIcon },
   { id: "history", label: "Workouts", Icon: HomeIcon },
-  { id: "nutrition", label: "Nutrition", Icon: DropIcon },
 ];
 
 /** Everything about the user: profile header, then progress / history / nutrition. */
@@ -101,7 +100,7 @@ export default function ProfileScreen({
       </div>
 
       {/* content tabs */}
-      <div className="sticky top-0 z-10 -mx-5 mt-5 grid grid-cols-3 border-b border-line bg-bg px-5" role="tablist">
+      <div className="sticky top-0 z-10 -mx-5 mt-5 grid grid-cols-2 border-b border-line bg-bg px-5" role="tablist">
         {VIEWS.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -119,36 +118,47 @@ export default function ProfileScreen({
 
       <div className="pt-5">
         {view === "progress" && (
-          <div className="space-y-5">
-            <WeekCard history={history} />
-            <ProgressCharts entries={history} />
-            {bests.length > 0 && (
-              <section>
-                <div className="mb-3 flex items-baseline justify-between">
-                  <h2 className="text-[17px] font-semibold">Personal bests</h2>
-                  <span className="text-[13px] text-muted">{unit}</span>
-                </div>
-                <ul className="card">
-                  {(showAllBests ? bests : bests.slice(0, 4)).map((b, i) => (
-                    <li key={b.exercise} className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-line" : ""}`}>
-                      <span className="truncate text-[15px]">{b.exercise}</span>
-                      <span className="flex-none font-mono text-[15px]">
-                        {displayWeight(b.weightKg, unit)} × {b.reps}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {bests.length > 4 && (
-                  <button onClick={() => setShowAllBests((x) => !x)} className="mt-2 w-full py-2 text-center text-[13px] font-semibold text-muted">
-                    {showAllBests ? "Show less" : `Show all ${bests.length}`}
-                  </button>
-                )}
-              </section>
-            )}
+          <div className="space-y-7">
+            {/* 1. personal bests */}
+            <section>
+              <div className="mb-3 flex items-baseline justify-between">
+                <h2 className="text-[17px] font-semibold">Personal bests</h2>
+                <span className="text-[13px] text-muted">{unit}</span>
+              </div>
+              {bests.length === 0 ? (
+                <p className="card p-5 text-sm text-muted">Your best lifts will show up here after your first workout.</p>
+              ) : (
+                <>
+                  <ul className="card">
+                    {(showAllBests ? bests : bests.slice(0, 4)).map((b, i) => (
+                      <li key={b.exercise} className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-line" : ""}`}>
+                        <span className="truncate text-[15px]">{b.exercise}</span>
+                        <span className="flex-none font-mono text-[15px]">
+                          {displayWeight(b.weightKg, unit)} × {b.reps}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {bests.length > 4 && (
+                    <button onClick={() => setShowAllBests((x) => !x)} className="mt-2 w-full py-1 text-center text-[13px] font-semibold text-muted">
+                      {showAllBests ? "Show less" : `Show all ${bests.length}`}
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+
+            {/* 2. strength trends */}
+            <section>
+              <h2 className="mb-3 text-[17px] font-semibold">Trends</h2>
+              <ProgressCharts entries={history} />
+            </section>
+
+            {/* 3. nutrition */}
+            <NutritionHistory title="Nutrition" />
           </div>
         )}
         {view === "history" && <WorkoutHistory history={history} onChanged={onChanged} storage={storage} />}
-        {view === "nutrition" && <NutritionHistory />}
       </div>
 
       {settings && <SettingsScreen history={history} onClose={() => setSettings(false)} />}

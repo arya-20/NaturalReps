@@ -14,6 +14,7 @@ import {
 import WorkoutView from "@/components/WorkoutView";
 import { TrashIcon } from "@/components/icons";
 import EditWorkoutSheet from "@/components/EditWorkoutSheet";
+import { useNutrition } from "@/lib/nutrition";
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const fmt = (n: number) => Math.round(n).toLocaleString("en-GB");
@@ -133,8 +134,8 @@ export default function WorkoutHistory({
   );
 }
 
-/** This week: training-day strip + weekly volume vs last week. */
-export function WeekCard({ history }: { history: WorkoutEntry[] }) {
+/** This week: training-day strip, weekly volume vs last week, and today's protein + water. */
+export function WeekCard({ history, onOpenNutrition }: { history: WorkoutEntry[]; onOpenNutrition?: () => void }) {
   const { unit } = useSettings();
   const [now] = useState(() => new Date());
   const week = useMemo(() => weekSummary(history, now), [history, now]);
@@ -182,13 +183,51 @@ export function WeekCard({ history }: { history: WorkoutEntry[] }) {
               key={i}
               style={{ height: `${Math.max(12, (d.volumeKg / maxDay) * 100)}%` }}
               className={`flex-1 rounded-md ${
-                d.isToday && d.volumeKg > 0 ? "bg-accent" : "border border-line bg-surface-2"
+                d.volumeKg > 0 ? (d.isToday ? "bg-accent" : "bg-accent/45") : "border border-line bg-surface-2"
               }`}
             />
           ))}
         </div>
       </section>
 
+      <TodayFuel onOpen={onOpenNutrition} />
     </div>
+  );
+}
+
+const WATER = "#5ac8fa";
+
+/** Compact today's protein + water vs goal (tap → Nutrition tab). */
+function TodayFuel({ onOpen }: { onOpen?: () => void }) {
+  const [today] = useState(() => new Date());
+  const { totals, meta } = useNutrition(today);
+  const g = meta.goals;
+  const items = [
+    { label: "Protein today", v: Math.round(totals.protein_g), goal: g.protein_g, unit: "g", color: "var(--accent)" },
+    {
+      label: "Water today",
+      v: Number((totals.water_ml / 1000).toFixed(2)),
+      goal: g.water_ml / 1000,
+      unit: "L",
+      color: WATER,
+    },
+  ];
+  return (
+    <button onClick={onOpen} className="mt-2.5 grid w-full grid-cols-2 gap-2.5 text-left" aria-label="Open nutrition">
+      {items.map((it) => (
+        <div key={it.label} className="card p-4">
+          <p className="eyebrow">{it.label}</p>
+          <p className="display mt-1.5 text-[26px] leading-none">
+            {it.v}
+            <span className="ml-1 text-[13px] font-normal tracking-normal text-muted">
+              / {it.goal} {it.unit}
+            </span>
+          </p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full" style={{ width: `${it.goal ? Math.min(100, (it.v / it.goal) * 100) : 0}%`, background: it.color }} />
+          </div>
+        </div>
+      ))}
+    </button>
   );
 }
