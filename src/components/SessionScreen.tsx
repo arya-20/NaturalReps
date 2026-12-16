@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WorkoutEntry } from "@/lib/types";
 import { SessionApi, formatElapsed } from "@/lib/session";
-import { sessionTitle } from "@/lib/stats";
+import { sessionTitle, sessionVolumeKg } from "@/lib/stats";
+import { displayWeight } from "@/lib/units";
 import { useSettings } from "@/lib/settings";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { ExerciseCard } from "@/components/WorkoutView";
@@ -61,7 +62,6 @@ export default function SessionScreen({
   const [finishing, setFinishing] = useState(false);
   const [voiceTip, setVoiceTip] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const listEnd = useRef<HTMLDivElement>(null);
 
@@ -126,12 +126,17 @@ export default function SessionScreen({
   if (!session) return null;
 
   const elapsed = formatElapsed(now - new Date(session.started_at).getTime());
+  const logged = session.exercises.filter((e) => e.sets.length);
+  const autoTitle = logged.length ? sessionTitle({ id: "", created_at: "", raw_text: "", exercises: logged }) : "Workout";
+  const volume = Math.round(
+    displayWeight(sessionVolumeKg({ id: "", created_at: "", raw_text: "", exercises: session.exercises }), unit) ?? 0
+  );
   const rest = session.last_set_at ? formatElapsed(now - new Date(session.last_set_at).getTime()) : null;
   const totalSets = session.exercises.reduce((n, e) => n + e.sets.length, 0);
 
   async function handleSave() {
     setSaving(true);
-    const entry = api.finish({ title, notes });
+    const entry = api.finish({ notes });
     try {
       if (entry) await save(entry);
       onFinished();
@@ -179,23 +184,40 @@ export default function SessionScreen({
         </div>
       )}
 
+      {/* workout header: editable title + live totals */}
+      <div className="mb-5">
+        <input
+          value={session.title ?? ""}
+          onChange={(e) => api.setTitle(e.target.value)}
+          placeholder={autoTitle}
+          aria-label="Workout name"
+          className="display w-full bg-transparent text-[30px] leading-tight outline-none placeholder:text-text/35"
+        />
+        <p className="mt-1 text-[13px] text-muted">
+          {new Date(session.started_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })} · started{" "}
+          {new Date(session.started_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+        </p>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            ["Exercises", String(session.exercises.length), ""],
+            ["Sets", String(totalSets), ""],
+            ["Volume", volume.toLocaleString("en-GB"), unit],
+          ].map(([l, v, u]) => (
+            <div key={l} className="rounded-2xl bg-surface px-3.5 py-2.5">
+              <p className="text-[10.5px] uppercase tracking-wider text-muted">{l}</p>
+              <p className="font-mono text-[17px] font-semibold">
+                {v}
+                <span className="ml-0.5 text-[11px] font-normal text-muted">{u}</span>
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {session.exercises.length === 0 ? (
-        <div className="py-8">
-          <h1 className="display text-[36px] leading-[1.05]">
-            What are you
-            <br />
-            training?
-          </h1>
-          <p className="mt-3 text-[15px] text-muted">
-            Say a lift to start it, then your sets as you go. Everything adds up here.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {["bench", "squat 100 for 5", "lat pulldown 3x10 at 60"].map((ex) => (
-              <button key={ex} onClick={() => submit(ex)} className="chip">
-                &ldquo;{ex}&rdquo;
-              </button>
-            ))}
-          </div>
+        <div className="card border-dashed px-5 py-8 text-center">
+          <p className="text-[15px] font-semibold">No exercises yet</p>
+          <p className="mt-1 text-sm text-muted">Tap the mic and say your first lift.</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -239,19 +261,6 @@ export default function SessionScreen({
                 Undo
               </button>
             )}
-          </div>
-        )}
-        {voiceTip && (
-          <div role="dialog" aria-label="How to use voice" className="mb-2 rounded-2xl border border-accent/40 bg-surface p-4 shadow-[0_12px_30px_rgba(0,0,0,0.45)]">
-            <p className="text-[15px] font-semibold">Just say the exercise and what you did.</p>
-            <p className="mt-1 text-sm text-muted">
-              Weight, reps and sets — e.g. <span className="text-text">&ldquo;bench 80 kilos for 8, 3 sets&rdquo;</span>. You can also say
-              <span className="text-text"> warm-up</span>, <span className="text-text">to failure</span> or
-              <span className="text-text"> same again</span>.
-            </p>
-            <button onClick={() => setVoiceTip(false)} className="mt-3 h-9 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent">
-              Got it
-            </button>
           </div>
         )}
         {voice.listening && (
@@ -305,7 +314,8 @@ export default function SessionScreen({
                   const key = `naturalreps-voicetip-${session.id}`;
                   if (!localStorage.getItem(key)) {
                     localStorage.setItem(key, "1");
-                    setVoiceTip(true);
+                    setVoiceTip(true); // listening starts when they tap "Start speaking"
+                    return;
                   }
                   setText("");
                   voice.start();
@@ -333,6 +343,16 @@ export default function SessionScreen({
         </p>
       </div>
 
+      {voiceTip && (
+        <VoiceTip
+          onDone={() => {
+            setVoiceTip(false);
+            setText("");
+            voice.start();
+          }}
+        />
+      )}
+
       {picker && (
         <ExercisePicker
           title={picker.mode === "add" ? "Add exercise" : "Change exercise"}
@@ -358,13 +378,9 @@ export default function SessionScreen({
               {elapsed} · {session.exercises.filter((e) => e.sets.length).length} exercises · {totalSets} sets
             </p>
             <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value.slice(0, 60))}
-              placeholder={
-                session.exercises.some((e) => e.sets.length)
-                  ? sessionTitle({ id: "", created_at: "", raw_text: "", exercises: session.exercises.filter((e) => e.sets.length) })
-                  : "Workout name"
-              }
+              value={session.title ?? ""}
+              onChange={(e) => api.setTitle(e.target.value)}
+              placeholder={autoTitle}
               aria-label="Workout name (optional)"
               className="mt-4 w-full rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[15px] outline-none placeholder:text-muted focus:border-accent"
             />
@@ -403,6 +419,63 @@ export default function SessionScreen({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Full-screen, blurred first-use guide for voice logging. */
+function VoiceTip({ onDone }: { onDone: () => void }) {
+  const [wait, setWait] = useState(3);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
+  const steps = [
+    ["Say the lift", "“Bench press”", "It’s added to your log."],
+    ["Say what you did", "“80 kilos for 8”", "Sets go on the current lift."],
+    ["Keep going", "“Same again” · “last one to failure”", "Your workout builds up here."],
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] mx-auto flex max-w-[430px] items-center justify-center bg-black/55 px-5 backdrop-blur-xl"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="voicetip-title"
+      style={{ animation: "fade-in 200ms ease-out" }}
+    >
+      <div className="w-full rounded-[28px] border border-line bg-surface p-6 shadow-[0_30px_80px_rgba(0,0,0,0.6)]">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent text-on-accent">
+          <MicIcon className="h-7 w-7" />
+        </span>
+        <h2 id="voicetip-title" className="display mt-5 text-[28px] leading-tight">
+          Just say the lift and the numbers.
+        </h2>
+        <ol className="mt-6 space-y-5">
+          {steps.map(([head, example, sub], i) => (
+            <li key={head} className="flex gap-4">
+              <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-surface-2 font-mono text-sm font-semibold">
+                {i + 1}
+              </span>
+              <div>
+                <p className="text-[16px] font-semibold">{head}</p>
+                <p className="mt-0.5 text-[16px] text-accent">{example}</p>
+                <p className="mt-0.5 text-sm text-muted">{sub}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-6 text-sm text-muted">What you say appears in the box first, so you can check it before it’s logged.</p>
+        <button
+          onClick={onDone}
+          disabled={wait > 0}
+          className="mt-6 h-14 w-full rounded-[18px] bg-accent text-base font-semibold text-on-accent transition-opacity disabled:opacity-40"
+        >
+          {wait > 0 ? `Start speaking (${wait})` : "Start speaking"}
+        </button>
+      </div>
     </div>
   );
 }

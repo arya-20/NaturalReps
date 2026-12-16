@@ -22,6 +22,8 @@ export interface ActiveSession {
   /** What the user said for each exercise (to learn from renames). */
   phrases: Record<string, string>;
   log: string[];
+  /** User-chosen workout name (optional). */
+  title?: string;
 }
 
 const countSets = (ex: Exercise[]) => ex.reduce((n, e) => n + e.sets.length, 0);
@@ -148,6 +150,15 @@ export function useActiveSession(unit: Unit) {
     [update]
   );
 
+  /** Rename the workout (not part of undo history). */
+  const setTitle = useCallback(
+    (title: string) => {
+      const cur = ref.current;
+      if (cur) commit({ ...cur, title: title.slice(0, 60) }, false);
+    },
+    [commit]
+  );
+
   const setCurrent = useCallback((name: string) => update((s) => ({ ...s, current: name })), [update]);
 
   const undo = useCallback(() => {
@@ -173,7 +184,7 @@ export function useActiveSession(unit: Unit) {
       raw_text: session.log.join("\n"),
       exercises,
       duration_s: Math.round((Date.now() - new Date(session.started_at).getTime()) / 1000),
-      ...(extra.title?.trim() ? { title: extra.title.trim().slice(0, 60) } : {}),
+      ...((extra.title ?? session.title)?.trim() ? { title: (extra.title ?? session.title)!.trim().slice(0, 60) } : {}),
       ...(extra.notes?.trim() ? { notes: extra.notes.trim().slice(0, 1000) } : {}),
     };
   }, [commit]);
@@ -193,6 +204,7 @@ export function useActiveSession(unit: Unit) {
     addExercise,
     renameExercise,
     setCurrent,
+    setTitle,
     undo,
     finish,
     discard,
