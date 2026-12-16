@@ -34,7 +34,7 @@ service cloud.firestore {
     }
     function validPhoto(d) {
       return !('photo' in d) || d.photo == ''
-        || (d.photo is string && d.photo.size() <= 120000 && d.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+        || (d.photo is string && d.photo.size() <= 120000 && d.photo.matches('data:image/jpeg;base64,.+'));
     }
     // A friend toggling only their own uid in the kudos list.
     function kudosToggle() {

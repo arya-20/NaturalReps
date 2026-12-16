@@ -12,9 +12,11 @@ export interface Prefs {
   voiceLang: string;
   /** Keep the screen awake during a live session. */
   keepAwake: boolean;
+  /** Log immediately after speaking (otherwise the transcript waits in the box). */
+  autoSendVoice: boolean;
 }
 
-const DEFAULTS: Prefs = { unit: "kg", restTarget: 120, voiceLang: "en-GB", keepAwake: true };
+const DEFAULTS: Prefs = { unit: "kg", restTarget: 120, voiceLang: "en-GB", keepAwake: true, autoSendVoice: false };
 const KEY = "naturalreps-prefs-v1";
 const LEGACY_UNIT_KEY = "naturalreps-unit";
 

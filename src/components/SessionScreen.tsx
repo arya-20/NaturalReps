@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WorkoutEntry } from "@/lib/types";
 import { SessionApi, formatElapsed } from "@/lib/session";
 import { sessionTitle } from "@/lib/stats";
@@ -8,7 +8,8 @@ import { useSettings } from "@/lib/settings";
 import { useVoiceInput } from "@/lib/useVoiceInput";
 import { ExerciseCard } from "@/components/WorkoutView";
 import ExercisePicker from "@/components/ExercisePicker";
-import { ChevronDownIcon, MicIcon, PlusIcon } from "@/components/icons";
+import { ChevronDownIcon, MicIcon, PlusIcon, SendIcon } from "@/components/icons";
+import { pickBestTranscript } from "@/lib/ruleParser";
 
 type Feedback = { text: string; tone: "ok" | "warn" } | null;
 
@@ -52,7 +53,7 @@ export default function SessionScreen({
 }) {
   const { session } = api;
   const now = useNow();
-  const { restTarget, voiceLang, keepAwake } = useSettings();
+  const { restTarget, voiceLang, keepAwake, autoSendVoice, unit } = useSettings();
   useWakeLock(keepAwake);
   const [text, setText] = useState("");
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -93,8 +94,22 @@ export default function SessionScreen({
     [api, current]
   );
 
-  const onVoice = useCallback((t: string) => submit(t), [submit]);
-  const voice = useVoiceInput(onVoice, voiceLang);
+  // Voice → text box. Of the recogniser's guesses, keep the one that reads most like a workout.
+  const voiceHandlers = useMemo(
+    () => ({
+      onLive: (t: string) => setText(t),
+      onDone: (candidates: string[]) => {
+        const s = api.session;
+        const best = s ? pickBestTranscript(candidates, s.exercises, s.current, unit) : candidates[0];
+        if (autoSendVoice) {
+          submit(best);
+          setText("");
+        } else setText(best);
+      },
+    }),
+    [api.session, unit, autoSendVoice, submit]
+  );
+  const voice = useVoiceInput(voiceHandlers, voiceLang);
 
   // rest alert: vibrate once when rest reaches the target
   const restMs = session?.last_set_at ? now - new Date(session.last_set_at).getTime() : 0;
@@ -245,29 +260,53 @@ export default function SessionScreen({
             setText("");
           }}
         >
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            aria-label="Log a lift or set"
-            placeholder={session.current ? `${session.current}: “80 for 8”` : "Say or type a lift"}
-            enterKeyHint="send"
-            className="h-14 min-w-0 flex-1 rounded-[18px] border border-line bg-surface px-4 text-[15px] outline-none placeholder:text-muted focus:border-accent"
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label="Log a lift or set"
+              placeholder={voice.listening ? "Listening…" : session.current ? `${session.current}: “80 for 8”` : "Say or type a lift"}
+              enterKeyHint="send"
+              className={`h-14 w-full rounded-[18px] border bg-surface pl-4 pr-14 text-[15px] outline-none placeholder:text-muted focus:border-accent ${
+                voice.listening ? "border-accent" : "border-line"
+              }`}
+            />
+            {text.trim() && !voice.listening && (
+              <button
+                type="submit"
+                aria-label="Log it"
+                className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-[14px] bg-accent text-on-accent"
+              >
+                <SendIcon className="h-5 w-5" strokeWidth={2.4} />
+              </button>
+            )}
+          </div>
           {voice.supported && (
             <button
               type="button"
-              onClick={voice.listening ? voice.stop : voice.start}
+              onClick={() => {
+                if (voice.listening) voice.stop();
+                else {
+                  setText("");
+                  voice.start();
+                }
+              }}
               aria-label={voice.listening ? "Stop listening" : "Speak"}
               aria-pressed={voice.listening}
               className={`grid h-14 w-14 flex-none place-items-center rounded-[18px] transition-colors ${
-                voice.listening ? "bg-text text-bg" : "bg-accent text-on-accent"
+                voice.listening ? "bg-text text-bg" : text.trim() ? "border border-line bg-surface text-text" : "bg-accent text-on-accent"
               }`}
             >
               <MicIcon className="h-6 w-6" />
             </button>
           )}
         </form>
-        {voice.error && <p className="mt-1.5 text-xs text-muted">Voice: {voice.error}</p>}
+        {voice.error && (
+          <p className="mt-1.5 text-xs text-muted">
+            Voice: {voice.error === "not-allowed" ? "microphone blocked — allow it in your browser settings" : voice.error}. Tip: your keyboard&apos;s mic works
+            here too.
+          </p>
+        )}
         <p className="mt-2 text-center text-[11px] text-muted">
           {session.exercises.length} exercise{session.exercises.length === 1 ? "" : "s"} · {totalSets} set
           {totalSets === 1 ? "" : "s"} · saved on this device

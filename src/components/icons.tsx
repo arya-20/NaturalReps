@@ -76,6 +76,12 @@ export const MicIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const SendIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </Svg>
+);
+
 export const CheckIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 12l5 5L20 7" />

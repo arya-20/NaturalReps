@@ -25,7 +25,7 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { WorkoutEntry } from "./types";
 
 export interface Profile {
@@ -49,6 +49,30 @@ export interface SharedWorkout extends Omit<WorkoutEntry, "notes" | "raw_text"> 
 }
 
 export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
+
+/**
+ * Social writes need `email_verified` in the login token. A token issued before
+ * the user verified still says false (for up to an hour), so on a permission
+ * error refresh the user + token once and retry.
+ */
+async function withFreshAuth<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (e) {
+    if ((e as { code?: string })?.code !== "permission-denied" || !auth.currentUser) throw e;
+    await auth.currentUser.reload().catch(() => {});
+    await auth.currentUser.getIdToken(true);
+    try {
+      return await write();
+    } catch (e2) {
+      const t = await auth.currentUser.getIdTokenResult().catch(() => null);
+      console.error("Social write denied. email_verified in token:", t?.claims.email_verified, e2);
+      throw Object.assign(new Error("denied"), {
+        code: t?.claims.email_verified ? "rules/denied" : "auth/unverified",
+      });
+    }
+  }
+}
 export const pairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 export const otherMember = (f: Friendship, me: string) => (f.members[0] === me ? f.members[1] : f.members[0]);
 
@@ -71,19 +95,21 @@ export async function createProfile(uid: string, username: string, displayName: 
   if (!USERNAME_RE.test(name)) throw Object.assign(new Error("bad username"), { code: "username/invalid" });
   const existing = await getDoc(doc(db, "usernames", name));
   if (existing.exists() && existing.data().uid !== uid) throw Object.assign(new Error("taken"), { code: "username/taken" });
-  const batch = writeBatch(db);
-  batch.set(doc(db, "usernames", name), { uid });
-  batch.set(doc(db, "profiles", uid), {
-    username: name,
-    display_name: displayName.trim().slice(0, 40),
-    share,
-    created_at: serverTimestamp(),
+  await withFreshAuth(() => {
+    const batch = writeBatch(db); // fresh batch per attempt (a batch can only be committed once)
+    batch.set(doc(db, "usernames", name), { uid });
+    batch.set(doc(db, "profiles", uid), {
+      username: name,
+      display_name: displayName.trim().slice(0, 40),
+      share,
+      created_at: serverTimestamp(),
+    });
+    return batch.commit();
   });
-  await batch.commit();
 }
 
 export async function setSharing(uid: string, share: boolean) {
-  await updateDoc(doc(db, "profiles", uid), { share });
+  await withFreshAuth(() => updateDoc(doc(db, "profiles", uid), { share }));
 }
 
 /** Update display name and/or photo ("" photo removes it). */
@@ -91,7 +117,7 @@ export async function updateProfile(uid: string, patch: { display_name?: string;
   const data: Record<string, unknown> = {};
   if (patch.display_name != null) data.display_name = patch.display_name.trim().slice(0, 40);
   if (patch.photo !== undefined) data.photo = patch.photo ?? "";
-  await updateDoc(doc(db, "profiles", uid), data);
+  await withFreshAuth(() => updateDoc(doc(db, "profiles", uid), data));
 }
 
 /** Move to a new username atomically (old one is released). */
@@ -101,16 +127,18 @@ export async function changeUsername(uid: string, oldName: string, newName: stri
   if (name === oldName) return;
   const taken = await getDoc(doc(db, "usernames", name));
   if (taken.exists()) throw Object.assign(new Error("taken"), { code: "username/taken" });
-  const batch = writeBatch(db);
-  batch.set(doc(db, "usernames", name), { uid });
-  batch.delete(doc(db, "usernames", oldName));
-  batch.update(doc(db, "profiles", uid), { username: name });
-  await batch.commit();
+  await withFreshAuth(() => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "usernames", name), { uid });
+    batch.delete(doc(db, "usernames", oldName));
+    batch.update(doc(db, "profiles", uid), { username: name });
+    return batch.commit();
+  });
 }
 
 /** Give / take back kudos on a friend's workout. */
 export async function setKudos(owner: string, workoutId: string, me: string, on: boolean) {
-  await updateDoc(doc(db, "users", owner, "shared", workoutId), { kudos: on ? arrayUnion(me) : arrayRemove(me) });
+  await withFreshAuth(() => updateDoc(doc(db, "users", owner, "shared", workoutId), { kudos: on ? arrayUnion(me) : arrayRemove(me) }));
 }
 
 /** Shrink an image file to a square JPEG data URL small enough to store on the profile. */
@@ -150,7 +178,7 @@ export async function sendRequest(me: string, other: string) {
   const existing = await getDoc(doc(db, "friendships", id));
   if (existing.exists()) throw Object.assign(new Error("exists"), { code: "friend/exists" });
   const members = [me, other].sort() as [string, string];
-  await setDoc(doc(db, "friendships", id), { members, requester: me, status: "pending", created_at: serverTimestamp() });
+  await withFreshAuth(() => setDoc(doc(db, "friendships", id), { members, requester: me, status: "pending", created_at: serverTimestamp() }));
 }
 
 export const acceptRequest = (f: Friendship) => updateDoc(doc(db, "friendships", f.id), { status: "accepted" });
@@ -177,7 +205,7 @@ export async function shareWorkout(uid: string, w: WorkoutEntry) {
     ...(w.duration_s != null ? { duration_s: w.duration_s } : {}),
     ...(w.title ? { title: w.title } : {}),
   };
-  await setDoc(doc(db, "users", uid, "shared", w.id), shared, { merge: true }); // keeps kudos
+  await withFreshAuth(() => setDoc(doc(db, "users", uid, "shared", w.id), shared, { merge: true })); // merge keeps kudos
 }
 
 export const unshareWorkout = (uid: string, id: string) => deleteDoc(doc(db, "users", uid, "shared", id));

@@ -13,7 +13,9 @@ export const socialError = (e: unknown) => {
   if (code === "username/invalid") return "3–20 characters: lowercase letters, numbers or _.";
   if (code === "friend/self") return "That's you.";
   if (code === "friend/exists") return "You're already friends, or a request is pending.";
-  if (code === "permission-denied") return "Not allowed — verify your email first (Profile).";
+  if (code === "auth/unverified") return "Verify your email first — use the banner on your Profile.";
+  if (code === "rules/denied" || code === "permission-denied")
+    return "The server refused this change. The app's Firebase rules may need updating — try again later.";
   if (code === "unavailable") return "You're offline. Friends needs a connection.";
   return "Something went wrong. Try again.";
 };

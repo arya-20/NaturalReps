@@ -1,7 +1,7 @@
 // Live-session behaviour: each utterance ADDS to the session, never replaces it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseIntoSession } from "../src/lib/ruleParser";
+import { parseIntoSession, pickBestTranscript } from "../src/lib/ruleParser";
 import type { Exercise } from "../src/lib/types";
 
 const fmt = (ex: Exercise[]) =>
@@ -47,3 +47,11 @@ for (const [steps, want, cur] of FLOWS) {
     assert.equal(current, cur);
   });
 }
+
+test("voice: picks the hearing that reads like a workout", () => {
+  const bench = [{ exercise: "Barbell Bench Press", sets: [] }];
+  assert.equal(pickBestTranscript(["bench ate he for eight", "bench 80 for 8"], [], null), "bench 80 for 8");
+  assert.equal(pickBestTranscript(["eighty four eight", "80 for 8"], bench, "Barbell Bench Press"), "80 for 8");
+  assert.equal(pickBestTranscript(["same again", "same a gain"], bench, "Barbell Bench Press"), "same again");
+  assert.equal(pickBestTranscript(["squat 100 for 5"], [], null), "squat 100 for 5");
+});

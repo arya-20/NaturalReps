@@ -708,3 +708,30 @@ export function parseIntoSession(
   qualityIssues(blocks.map((b) => ({ exercise: b.name, sets: b.sets })), issues, true);
   return { exercises, current: nextCurrent, changes, confidence: issues.length ? "low" : "high", issues };
 }
+
+/**
+ * Speech recognisers return several guesses. Pick the one that reads most like
+ * a workout: recognised lifts and sets score up, guesses/unknown words score down,
+ * and earlier (more confident) guesses win ties.
+ */
+export function pickBestTranscript(
+  candidates: string[],
+  session: Exercise[],
+  current: string | null,
+  unit: Unit = "kg"
+): string {
+  let best = candidates[0] ?? "";
+  let bestScore = -Infinity;
+  candidates.forEach((c, i) => {
+    const r = parseIntoSession(c, session, current, unit);
+    // tie-break: explicit structure ("for", "x", "kg", "reps"…) is more likely what was said
+    const structure = (c.toLowerCase().match(/\b(for|x|by|at|kg|kgs|kilos?|lbs?|reps?|sets?)\b/g) ?? []).length;
+    const score =
+      r.changes.reduce((n, ch) => n + 10 + Math.max(0, ch.added) * 3, 0) - r.issues.length * 2 + Math.min(structure, 3) * 0.6 - i * 0.5;
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  });
+  return best;
+}

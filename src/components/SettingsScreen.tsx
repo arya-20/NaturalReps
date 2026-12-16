@@ -192,6 +192,9 @@ export default function SettingsScreen({
               ))}
             </select>
           </Row>
+          <Row label="Log straight after speaking" hint="Off: what you said waits in the box so you can check it">
+            <Toggle on={prefs.autoSendVoice} onChange={(v) => prefs.setPrefs({ autoSendVoice: v })} label="Log straight after speaking" />
+          </Row>
           <Row label="Keep screen on during workouts">
             <Toggle on={prefs.keepAwake} onChange={(v) => prefs.setPrefs({ keepAwake: v })} label="Keep screen on" />
           </Row>
