@@ -150,6 +150,16 @@ export function useActiveSession(unit: Unit) {
     [update]
   );
 
+  /** Move the start time (e.g. forgot to press start). Never in the future. */
+  const setStartedAt = useCallback(
+    (iso: string) => {
+      const cur = ref.current;
+      const t = new Date(iso).getTime();
+      if (cur && Number.isFinite(t)) commit({ ...cur, started_at: new Date(Math.min(t, Date.now())).toISOString() }, false);
+    },
+    [commit]
+  );
+
   /** Rename the workout (not part of undo history). */
   const setTitle = useCallback(
     (title: string) => {
@@ -171,7 +181,7 @@ export function useActiveSession(unit: Unit) {
   }, [history]);
 
   /** Build the workout to save and clear the session. Returns null if nothing was logged. */
-  const finish = useCallback((extra: { title?: string; notes?: string } = {}): WorkoutEntry | null => {
+  const finish = useCallback((extra: { title?: string; notes?: string; duration_s?: number } = {}): WorkoutEntry | null => {
     const session = ref.current;
     if (!session) return null;
     const exercises = session.exercises.filter((e) => e.sets.length);
@@ -183,7 +193,10 @@ export function useActiveSession(unit: Unit) {
       created_at: session.started_at,
       raw_text: session.log.join("\n"),
       exercises,
-      duration_s: Math.round((Date.now() - new Date(session.started_at).getTime()) / 1000),
+      duration_s: Math.max(
+        60,
+        Math.round(extra.duration_s ?? (Date.now() - new Date(session.started_at).getTime()) / 1000)
+      ),
       ...((extra.title ?? session.title)?.trim() ? { title: (extra.title ?? session.title)!.trim().slice(0, 60) } : {}),
       ...(extra.notes?.trim() ? { notes: extra.notes.trim().slice(0, 1000) } : {}),
     };
@@ -205,6 +218,7 @@ export function useActiveSession(unit: Unit) {
     renameExercise,
     setCurrent,
     setTitle,
+    setStartedAt,
     undo,
     finish,
     discard,

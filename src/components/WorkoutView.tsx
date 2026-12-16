@@ -29,8 +29,11 @@ export function ExerciseCard({
   onActivate,
   onRename,
   onRemove,
+  previous,
 }: {
   ex: Exercise;
+  /** Summary of this lift from the last workout, e.g. "12 Dec · 80×8, 80×8, 80×6". */
+  previous?: string;
   active: boolean;
   onChange: (ex: Exercise) => void;
   onActivate: () => void;
@@ -81,6 +84,11 @@ export function ExerciseCard({
         </div>
       </div>
 
+      {previous && (
+        <p className="-mt-1 mb-2 truncate text-xs text-muted">
+          <span className="font-semibold text-text/70">Last time</span> · {previous}
+        </p>
+      )}
       {ex.sets.length === 0 ? (
         <p className="py-2 text-sm text-muted">No sets yet. Say &ldquo;80 for 8&rdquo; or tap Add set.</p>
       ) : (

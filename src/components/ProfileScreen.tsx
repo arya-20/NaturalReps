@@ -119,7 +119,13 @@ export default function ProfileScreen({
       <div className="pt-5">
         {view === "progress" && (
           <div className="space-y-7">
-            {/* 1. personal bests */}
+            {/* 1. strength trends (graph first) */}
+            <section>
+              <h2 className="mb-3 text-[17px] font-semibold">Trends</h2>
+              <ProgressCharts entries={history} />
+            </section>
+
+            {/* 2. personal bests */}
             <section>
               <div className="mb-3 flex items-baseline justify-between">
                 <h2 className="text-[17px] font-semibold">Personal bests</h2>
@@ -146,12 +152,6 @@ export default function ProfileScreen({
                   )}
                 </>
               )}
-            </section>
-
-            {/* 2. strength trends */}
-            <section>
-              <h2 className="mb-3 text-[17px] font-semibold">Trends</h2>
-              <ProgressCharts entries={history} />
             </section>
 
             {/* 3. nutrition */}

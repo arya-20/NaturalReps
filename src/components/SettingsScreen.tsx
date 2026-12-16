@@ -96,7 +96,7 @@ export default function SettingsScreen({
   const prefs = useSettings();
   const { profile } = useSocial();
   const nutrition = useNutrition(new Date());
-  const [sheet, setSheet] = useState<null | "profile" | "goals" | "friends" | "exercises" | "delete">(null);
+  const [sheet, setSheet] = useState<null | "profile" | "goals" | "friends" | "exercises" | "delete" | "signout">(null);
   const [note, setNote] = useState("");
   const isPassword = !!user?.providerData.some((p) => p.providerId === "password");
 
@@ -218,7 +218,7 @@ export default function SettingsScreen({
 
         <Section title="Your data">
           <Row label="Export my data" hint="Download everything as a JSON file" onClick={exportData} />
-          <Row label="Sign out" onClick={() => signOut()} />
+          <Row label="Sign out" onClick={() => setSheet("signout")} />
           <Row label="Delete account" hint="Permanently delete your account and data" danger onClick={() => setSheet("delete")} />
         </Section>
 
@@ -240,6 +240,22 @@ export default function SettingsScreen({
       {sheet === "goals" && <GoalsSheet meta={nutrition.meta} onSave={nutrition.saveMeta} onClose={() => setSheet(null)} />}
       {sheet === "friends" && <FriendsSheet onClose={() => setSheet(null)} />}
       {sheet === "exercises" && <MyExercisesSheet onClose={() => setSheet(null)} />}
+      {sheet === "signout" && (
+        <BottomSheet title="Sign out?" onClose={() => setSheet(null)}>
+          <p className="text-sm text-muted">
+            You&apos;ll need to sign in again to see your workouts. Everything saved to your account stays safe.
+          </p>
+          {typeof window !== "undefined" && localStorage.getItem("naturalreps-session-v1") && (
+            <p className="mt-3 rounded-xl bg-warn/10 px-3 py-2.5 text-sm text-warn">You have a workout in progress. Finish it first or it stays unsaved on this device.</p>
+          )}
+          <button onClick={() => signOut()} className="mt-5 h-12 w-full rounded-2xl bg-fail text-[15px] font-semibold text-white">
+            Sign out
+          </button>
+          <button onClick={() => setSheet(null)} className="mt-2.5 h-12 w-full rounded-2xl border border-line text-[15px] font-semibold">
+            Cancel
+          </button>
+        </BottomSheet>
+      )}
       {sheet === "delete" && (
         <BottomSheet title="Delete account" onClose={() => setSheet(null)}>
           <DeleteAccount />

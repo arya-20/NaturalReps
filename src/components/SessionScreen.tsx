@@ -46,7 +46,9 @@ export default function SessionScreen({
   onMinimise,
   onFinished,
   save,
+  history = [],
 }: {
+  history?: WorkoutEntry[];
   api: SessionApi;
   onMinimise: () => void;
   onFinished: () => void;
@@ -61,6 +63,7 @@ export default function SessionScreen({
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "rename"; idx: number } | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [voiceTip, setVoiceTip] = useState(false);
+  const [durationMin, setDurationMin] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [notes, setNotes] = useState("");
   const listEnd = useRef<HTMLDivElement>(null);
@@ -126,6 +129,14 @@ export default function SessionScreen({
   if (!session) return null;
 
   const elapsed = formatElapsed(now - new Date(session.started_at).getTime());
+  const previousFor = (name: string) => {
+    const w = history.find((h) => h.id !== session.id && h.exercises.some((e) => e.exercise === name));
+    if (!w) return undefined;
+    const sets = w.exercises.find((e) => e.exercise === name)!.sets.filter((s) => !s.warmup);
+    const when = new Date(w.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    const txt = sets.map((s) => `${displayWeight(s.weight_kg, unit) ?? "bw"}×${s.reps ?? "?"}`).join(", ");
+    return txt ? `${when} · ${txt}` : undefined;
+  };
   const logged = session.exercises.filter((e) => e.sets.length);
   const autoTitle = logged.length ? sessionTitle({ id: "", created_at: "", raw_text: "", exercises: logged }) : "Workout";
   const volume = Math.round(
@@ -136,7 +147,7 @@ export default function SessionScreen({
 
   async function handleSave() {
     setSaving(true);
-    const entry = api.finish({ notes });
+    const entry = api.finish({ notes, duration_s: durationMin != null ? durationMin * 60 : undefined });
     try {
       if (entry) await save(entry);
       onFinished();
@@ -168,7 +179,10 @@ export default function SessionScreen({
           </p>
         </div>
         <button
-          onClick={() => setFinishing(true)}
+          onClick={() => {
+            setDurationMin(null);
+            setFinishing(true);
+          }}
           className="h-10 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent"
         >
           Finish
@@ -193,24 +207,34 @@ export default function SessionScreen({
           aria-label="Workout name"
           className="display w-full bg-transparent text-[30px] leading-tight outline-none placeholder:text-text/35"
         />
-        <p className="mt-1 text-[13px] text-muted">
-          {new Date(session.started_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })} · started{" "}
-          {new Date(session.started_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-        </p>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {[
-            ["Exercises", String(session.exercises.length), ""],
-            ["Sets", String(totalSets), ""],
-            ["Volume", volume.toLocaleString("en-GB"), unit],
-          ].map(([l, v, u]) => (
-            <div key={l} className="rounded-2xl bg-surface px-3.5 py-2.5">
-              <p className="text-[10.5px] uppercase tracking-wider text-muted">{l}</p>
-              <p className="font-mono text-[17px] font-semibold">
-                {v}
-                <span className="ml-0.5 text-[11px] font-normal text-muted">{u}</span>
-              </p>
-            </div>
-          ))}
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
+          <span>{new Date(session.started_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</span>
+          <span>·</span>
+          <label className="flex items-center gap-1">
+            started
+            <input
+              type="time"
+              value={new Date(session.started_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+              onChange={(e) => {
+                const [h, m] = e.target.value.split(":").map(Number);
+                if (Number.isNaN(h)) return;
+                const d = new Date(session.started_at);
+                d.setHours(h, m, 0, 0);
+                if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1); // a time later than now means yesterday
+                api.setStartedAt(d.toISOString());
+              }}
+              aria-label="Start time"
+              className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[13px] text-text outline-none focus:ring-1 focus:ring-accent"
+            />
+          </label>
+          {volume > 0 && (
+            <>
+              <span>·</span>
+              <span className="font-mono text-text">
+                {volume.toLocaleString("en-GB")} {unit}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -226,6 +250,7 @@ export default function SessionScreen({
               key={ex.exercise}
               ex={ex}
               active={ex.exercise === session.current}
+              previous={previousFor(ex.exercise)}
               onChange={(next) => api.setExercise(i, next)}
               onActivate={() => api.setCurrent(ex.exercise)}
               onRename={() => setPicker({ mode: "rename", idx: i })}
@@ -263,17 +288,6 @@ export default function SessionScreen({
             )}
           </div>
         )}
-        {voice.listening && (
-          <div className="mb-2 flex h-8 items-center justify-center gap-1" aria-label="Listening">
-            {Array.from({ length: 14 }, (_, i) => (
-              <span
-                key={i}
-                className="w-1 rounded bg-accent"
-                style={{ animation: `wave 1.1s ease-in-out ${-((i * 0.37) % 1)}s infinite` }}
-              />
-            ))}
-          </div>
-        )}
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {
@@ -288,12 +302,22 @@ export default function SessionScreen({
               value={text}
               onChange={(e) => setText(e.target.value)}
               aria-label="Log a lift or set"
-              placeholder={voice.listening ? "Listening…" : session.current ? `${session.current}: “80 for 8”` : "Say or type a lift"}
+              placeholder={voice.listening ? "" : session.current ? `${session.current}: “80 for 8”` : "Say or type a lift"}
               enterKeyHint="send"
-              className={`h-14 w-full rounded-[18px] border bg-surface pl-4 pr-14 text-[15px] outline-none placeholder:text-muted focus:border-accent ${
-                voice.listening ? "border-accent" : "border-line"
+              className={`h-14 w-full rounded-[18px] border bg-surface pl-4 pr-14 text-[15px] outline-none transition-[border-color,box-shadow] placeholder:text-muted focus:border-accent ${
+                voice.listening ? "border-accent/70 shadow-[0_0_0_4px_rgba(200,255,46,0.08)]" : "border-line"
               }`}
             />
+            {voice.listening && !text && (
+              <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center gap-2 text-[15px] text-muted" aria-live="polite">
+                Listening
+                <span className="flex gap-1" aria-hidden>
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className="h-1.5 w-1.5 rounded-full bg-accent" style={{ animation: `dot 1.2s ease-in-out ${i * 0.15}s infinite` }} />
+                  ))}
+                </span>
+              </span>
+            )}
             {text.trim() && !voice.listening && (
               <button
                 type="submit"
@@ -323,11 +347,19 @@ export default function SessionScreen({
               }}
               aria-label={voice.listening ? "Stop listening" : "Speak"}
               aria-pressed={voice.listening}
-              className={`grid h-14 w-14 flex-none place-items-center rounded-[18px] transition-colors ${
-                voice.listening ? "bg-text text-bg" : text.trim() ? "border border-line bg-surface text-text" : "bg-accent text-on-accent"
+              className={`relative grid h-14 w-14 flex-none place-items-center rounded-full transition-colors ${
+                voice.listening ? "bg-accent text-on-accent" : text.trim() ? "border border-line bg-surface text-text" : "bg-accent text-on-accent"
               }`}
             >
-              <MicIcon className="h-6 w-6" />
+              {voice.listening && (
+                <>
+                  <span aria-hidden className="absolute inset-0 rounded-full bg-accent motion-reduce:hidden" style={{ animation: "ripple 1.6s ease-out infinite" }} />
+                  <span aria-hidden className="absolute inset-0 rounded-full bg-accent motion-reduce:hidden" style={{ animation: "ripple 1.6s ease-out 0.8s infinite" }} />
+                </>
+              )}
+              <span className="relative">
+                {voice.listening ? <span className="block h-4 w-4 rounded-[4px] bg-on-accent" /> : <MicIcon className="h-6 w-6" />}
+              </span>
             </button>
           )}
         </form>
@@ -338,8 +370,7 @@ export default function SessionScreen({
           </p>
         )}
         <p className="mt-2 text-center text-[11px] text-muted">
-          {session.exercises.length} exercise{session.exercises.length === 1 ? "" : "s"} · {totalSets} set
-          {totalSets === 1 ? "" : "s"} · saved on this device
+          Saved on this device as you go
         </p>
       </div>
 
@@ -375,14 +406,30 @@ export default function SessionScreen({
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
             <h2 className="text-lg font-semibold">Finish session?</h2>
             <p className="mt-1 text-sm text-muted">
-              {elapsed} · {session.exercises.filter((e) => e.sets.length).length} exercises · {totalSets} sets
+              {session.exercises.filter((e) => e.sets.length).length} exercises · {totalSets} sets
             </p>
+            <label className="mt-4 flex items-center justify-between rounded-2xl border border-line bg-surface-2 px-4 py-2.5">
+              <span className="text-[15px]">Duration</span>
+              <span className="flex items-center gap-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={600}
+                  value={durationMin ?? Math.max(1, Math.round((now - new Date(session.started_at).getTime()) / 60000))}
+                  onChange={(e) => setDurationMin(Math.min(600, Math.max(1, Number(e.target.value) || 1)))}
+                  aria-label="Duration in minutes"
+                  className="w-16 rounded-lg border border-line bg-surface px-2 py-1.5 text-right font-mono outline-none focus:border-accent"
+                />
+                <span className="text-sm text-muted">min</span>
+              </span>
+            </label>
             <input
               value={session.title ?? ""}
               onChange={(e) => api.setTitle(e.target.value)}
               placeholder={autoTitle}
               aria-label="Workout name (optional)"
-              className="mt-4 w-full rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[15px] outline-none placeholder:text-muted focus:border-accent"
+              className="mt-2 w-full rounded-2xl border border-line bg-surface-2 px-4 py-3 text-[15px] outline-none placeholder:text-muted focus:border-accent"
             />
             <textarea
               value={notes}

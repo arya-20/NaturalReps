@@ -57,6 +57,7 @@ export default function EditWorkoutSheet({
       const next: WorkoutEntry = { ...w, exercises };
       const title = w.title?.trim();
       const notes = w.notes?.trim();
+      if (!next.duration_s) delete next.duration_s;
       if (title) next.title = title.slice(0, 60);
       else delete next.title;
       if (notes) next.notes = notes.slice(0, 1000);
@@ -80,9 +81,39 @@ export default function EditWorkoutSheet({
           <span className="h-10 w-10" />
         </div>
 
-        <p className="mb-3 text-sm text-muted">
-          {new Date(w.created_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-        </p>
+        <div className="mb-3 grid grid-cols-[1fr_auto] gap-2">
+          <label className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5">
+            <span className="text-sm text-muted">Started</span>
+            <input
+              type="datetime-local"
+              value={toLocalInput(w.created_at)}
+              max={toLocalInput(new Date().toISOString())}
+              onChange={(e) => {
+                const d = new Date(e.target.value);
+                if (!Number.isNaN(d.getTime())) setW((x) => ({ ...x, created_at: new Date(Math.min(d.getTime(), Date.now())).toISOString() }));
+              }}
+              aria-label="Start date and time"
+              className="min-w-0 bg-transparent text-right font-mono text-[14px] outline-none"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 rounded-2xl border border-line bg-surface px-3 py-2.5">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={600}
+              value={w.duration_s ? Math.round(w.duration_s / 60) : ""}
+              placeholder="—"
+              onChange={(e) => {
+                const m = Number(e.target.value);
+                setW((x) => ({ ...x, duration_s: m > 0 ? Math.min(600, m) * 60 : undefined }));
+              }}
+              aria-label="Duration in minutes"
+              className="w-12 bg-transparent text-right font-mono text-[14px] outline-none placeholder:text-muted"
+            />
+            <span className="text-sm text-muted">min</span>
+          </label>
+        </div>
         <input
           value={w.title ?? ""}
           onChange={(e) => setW((x) => ({ ...x, title: e.target.value.slice(0, 60) }))}
@@ -129,4 +160,11 @@ export default function EditWorkoutSheet({
       )}
     </div>
   );
+}
+
+/** ISO → value for <input type="datetime-local"> in local time. */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }

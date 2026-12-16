@@ -77,6 +77,7 @@ export default function Home() {
             <SessionScreen
               api={live}
               save={storage.save}
+              history={history}
               onMinimise={() => setTab("home")}
               onFinished={() => {
                 refresh();
