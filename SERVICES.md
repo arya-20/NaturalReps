@@ -13,6 +13,7 @@ No paid APIs — workout parsing runs on the device.
 | Config | Stored where |
 |---|---|
 | `NEXT_PUBLIC_FIREBASE_*` (production) | Vercel → Environment Variables |
+| `NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_KEY` (optional, App Check) | Vercel → Environment Variables |
 | Local dev | `.env.local` (git-ignored; template in `.env.example`) |
 
 ## Code / files
@@ -21,10 +22,12 @@ No paid APIs — workout parsing runs on the device.
 | Local project folder | `~/local-projects/personal/NaturalReps` (outside OneDrive) |
 | Context doc | `PROJECT_CONTEXT.md` |
 | README hero image | `docs/screenshot.png` |
+| Support email / version | `src/lib/app.ts` |
 | App icons | `public/icon.svg`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png` |
 
 ## Workflow
 - Edit locally → `npm test` → `git push` to `main` → **Vercel auto-deploys**.
+- After changing `firestore.rules`: paste into Firebase console → Firestore → Rules → Publish.
 - Local dev: `npm run dev` → http://localhost:3000
 
 ## Tech stack (plain)

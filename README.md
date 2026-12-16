@@ -16,9 +16,9 @@ Understood on your phone: instant, free, and works offline.
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-DD2C00?logo=firebase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000?logo=vercel&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-900%2B_passing-c8ff2e)
+![Tests](https://img.shields.io/badge/tests-909_passing-c8ff2e)
 
-<img src="docs/screenshot.png" alt="NaturalReps: sign in, home, log and progress screens" />
+<img src="docs/screenshot.png" alt="NaturalReps: home, live workout, nutrition and profile screens" />
 
 </div>
 
@@ -26,7 +26,7 @@ Understood on your phone: instant, free, and works offline.
 
 ## Why
 
-Most trackers make you search exercise lists and tap through menus between every set. NaturalReps gets out of the way: tap **+**, the timer starts, and you just talk.
+Most trackers make you search exercise lists and tap through menus between every set. NaturalReps gets out of the way: tap **+**, the timer starts, and you just talk. Open the app and you see your week, today's protein and water, and what your friends trained.
 
 ## A live session
 
@@ -39,7 +39,7 @@ Most trackers make you search exercise lists and tap through menus between every
 | _"incline db 30s for 10 10 8"_ | new card, 3 sets |
 | _"same again"_ | repeats the last set |
 
-Everything adds to the session — nothing is replaced. Session timer, rest timer, undo, and the session survives closing the app.
+Everything adds to the session — nothing is replaced. What you say appears in the box first so you can check it, each lift shows what you did **last time**, and there's a session timer, rest timer, undo, editable title and start time. The session survives closing the app.
 
 ## Features
 
@@ -47,7 +47,8 @@ Everything adds to the session — nothing is replaced. Session timer, rest time
 - **On-device language parser.** No server, no network: exercises, weights, reps, sets, warm-ups and failure from typed or spoken gym-speak (`3x8 at 80`, `100 for 5, 5 and 4`, `two plates`, `thirty twos`, lb → kg).
 - **Forgiving matching.** ~115 lifts with slang and abbreviations (`rdl`, `ohp`, `skulls`), typo-tolerant and sound-alike matching for speech mis-hearings (`squad` → Squat, `lateral race` → Lateral Raise).
 - **Learns from you.** Rename a card once and your phrase maps there next time; add your own custom exercises.
-- **Voice input** via the Web Speech API; the screen stays awake during a session.
+- **Voice input** via the Web Speech API: live transcript in the box, keeps listening through pauses, and picks the best of several hearings. A one-time guide shows exactly what to say.
+- Screen stays awake during a session; rest alert vibrates when it's time to go.
 
 **Nutrition**
 - Protein and water front and centre; carbs, fibre and calories optional.
@@ -58,15 +59,15 @@ Everything adds to the session — nothing is replaced. Session timer, rest time
 - Add friends by username or invite link. Sharing is a toggle and notes are never shared.
 
 **Profile & settings**
-- Profile photo, username, stats, and your progress, workouts and nutrition history in one place.
-- Rest-timer alert, voice language, units, keep-screen-on, data export, account deletion, privacy policy and terms.
+- Profile photo (crop and zoom), username, stats; Progress tab with trend charts, personal bests and nutrition history; Workouts tab with full history.
+- Settings: units, rest-timer alert, voice language, auto-log after speaking, keep-screen-on, custom exercises, nutrition goals, sharing, data export, account deletion, privacy policy and terms.
 
 **Insights**
 - This week at a glance: training days, weekly volume vs last week, week streak.
 - Auto-named sessions (_Pull · Back & Biceps_) and PR badges.
 - Estimated 1RM (Epley) or volume per lift over 1M / 3M / 1Y / All, plus personal bests.
 - Nutrition history: daily protein and water against your goal, with goal-hit counts.
-- Edit any saved workout.
+- Edit any saved workout, including date, time and duration.
 
 **Platform**
 - **Offline-first.** Parsing runs on the device; Firestore keeps an on-device cache and syncs when there's signal.
@@ -114,14 +115,16 @@ You'll need a [Firebase](https://console.firebase.google.com) project with **Ema
 
 ```
 src/
-  app/page.tsx            # tabs + live session wiring
-  components/             # SessionScreen, ExercisePicker, Home, Progress, nav…
+  app/page.tsx            # tabs, live session, social provider
+  app/privacy · app/terms # legal pages
+  components/             # HomeFeed, SessionScreen, NutritionScreen, ProfileScreen, SettingsScreen…
   lib/
-    ruleParser.ts         # on-device parser (one-shot + live session)
+    ruleParser.ts         # on-device parser (one-shot, live session, best-transcript pick)
     exercises.ts          # catalogue, aliases, fuzzy + sound-alike matching
     userVocab.ts          # custom exercises + learned phrases
     session.ts            # live session state (persisted, undo)
-    nutrition.ts          # daily protein / water log
+    social.ts             # profiles, friends, shared feed, kudos
+    nutrition.ts          # daily protein / water log + history
     stats.ts              # streaks, PRs, session names, series
 test/                     # 900+ parser and session cases
 ```
@@ -133,6 +136,8 @@ Add new slang to `aliases` in [`src/lib/exercises.ts`](src/lib/exercises.ts), ad
 ## Roadmap
 
 - [ ] Native iOS via Capacitor (on-device speech with exercise hints, Apple Health)
+- [ ] Routines / templates
+- [ ] Comments and PR badges in the feed
 
 ---
 
