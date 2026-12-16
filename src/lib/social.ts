@@ -141,25 +141,6 @@ export async function setKudos(owner: string, workoutId: string, me: string, on:
   await withFreshAuth(() => updateDoc(doc(db, "users", owner, "shared", workoutId), { kudos: on ? arrayUnion(me) : arrayRemove(me) }));
 }
 
-/** Shrink an image file to a square JPEG data URL small enough to store on the profile. */
-export async function imageToAvatar(file: File, size = 256): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = url;
-    });
-    const s = Math.min(img.naturalWidth, img.naturalHeight);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
-    canvas.getContext("2d")!.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
-    return canvas.toDataURL("image/jpeg", 0.8);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 /** Look up a user by username. */
 export async function findUser(username: string): Promise<{ uid: string; profile: Profile } | null> {

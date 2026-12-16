@@ -59,6 +59,7 @@ export default function SessionScreen({
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [picker, setPicker] = useState<{ mode: "add" } | { mode: "rename"; idx: number } | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [voiceTip, setVoiceTip] = useState(false);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
@@ -240,6 +241,19 @@ export default function SessionScreen({
             )}
           </div>
         )}
+        {voiceTip && (
+          <div role="dialog" aria-label="How to use voice" className="mb-2 rounded-2xl border border-accent/40 bg-surface p-4 shadow-[0_12px_30px_rgba(0,0,0,0.45)]">
+            <p className="text-[15px] font-semibold">Just say the exercise and what you did.</p>
+            <p className="mt-1 text-sm text-muted">
+              Weight, reps and sets — e.g. <span className="text-text">&ldquo;bench 80 kilos for 8, 3 sets&rdquo;</span>. You can also say
+              <span className="text-text"> warm-up</span>, <span className="text-text">to failure</span> or
+              <span className="text-text"> same again</span>.
+            </p>
+            <button onClick={() => setVoiceTip(false)} className="mt-3 h-9 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent">
+              Got it
+            </button>
+          </div>
+        )}
         {voice.listening && (
           <div className="mb-2 flex h-8 items-center justify-center gap-1" aria-label="Listening">
             {Array.from({ length: 14 }, (_, i) => (
@@ -287,6 +301,12 @@ export default function SessionScreen({
               onClick={() => {
                 if (voice.listening) voice.stop();
                 else {
+                  // first mic tap of this workout: show what to say
+                  const key = `naturalreps-voicetip-${session.id}`;
+                  if (!localStorage.getItem(key)) {
+                    localStorage.setItem(key, "1");
+                    setVoiceTip(true);
+                  }
                   setText("");
                   voice.start();
                 }

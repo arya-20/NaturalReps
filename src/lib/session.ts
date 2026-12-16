@@ -37,7 +37,12 @@ function load(): ActiveSession | null {
 
 function persist(s: ActiveSession | null) {
   if (s) localStorage.setItem(KEY, JSON.stringify(s));
-  else localStorage.removeItem(KEY);
+  else {
+    localStorage.removeItem(KEY);
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("naturalreps-voicetip-"))
+      .forEach((k) => localStorage.removeItem(k));
+  }
 }
 
 export function useActiveSession(unit: Unit) {

@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSocial } from "@/lib/useSocial";
-import { USERNAME_RE, changeUsername, imageToAvatar, updateProfile } from "@/lib/social";
+import { USERNAME_RE, changeUsername, updateProfile } from "@/lib/social";
+import AvatarCropper from "@/components/AvatarCropper";
 import Avatar from "@/components/Avatar";
 import { BottomSheet, ClaimUsername, socialError } from "@/components/FriendsSheet";
 
@@ -16,6 +17,9 @@ export default function EditProfileSheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  // full-res source of the photo being adjusted (keeps quality when re-adjusting)
+  const [source, setSource] = useState<string | null>(null);
+  const [cropping, setCropping] = useState<string | null>(null);
 
   if (!profile)
     return (
@@ -24,13 +28,12 @@ export default function EditProfileSheet({ onClose }: { onClose: () => void }) {
       </BottomSheet>
     );
 
-  async function pick(f: File | undefined) {
+  function pick(f: File | undefined) {
     if (!f) return;
-    try {
-      setPhoto(await imageToAvatar(f));
-    } catch {
-      setError("Couldn't read that image.");
-    }
+    if (!f.type.startsWith("image/")) return setError("That isn't an image.");
+    const url = URL.createObjectURL(f);
+    setSource(url);
+    setCropping(url);
   }
 
   async function save() {
@@ -55,12 +58,26 @@ export default function EditProfileSheet({ onClose }: { onClose: () => void }) {
             {photo ? "Change photo" : "Add photo"}
           </button>
           {photo && (
+            <button onClick={() => setCropping(source ?? photo)} className="text-text">
+              Adjust
+            </button>
+          )}
+          {photo && (
             <button onClick={() => setPhoto(undefined)} className="text-muted">
               Remove
             </button>
           )}
         </div>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = ""; // allow picking the same file again
+          }}
+        />
       </div>
 
       <label className="block">
@@ -94,6 +111,16 @@ export default function EditProfileSheet({ onClose }: { onClose: () => void }) {
       >
         {busy ? "Saving…" : "Save"}
       </button>
+      {cropping && (
+        <AvatarCropper
+          src={cropping}
+          onCancel={() => setCropping(null)}
+          onDone={(url) => {
+            setPhoto(url);
+            setCropping(null);
+          }}
+        />
+      )}
     </BottomSheet>
   );
 }
